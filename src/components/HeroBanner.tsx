@@ -27,7 +27,7 @@ export const HeroBanner: React.FC = () => {
           <div className="lg:col-span-8 space-y-5 sm:space-y-6 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs font-bold tracking-wider uppercase">
               <Flame className="w-3.5 h-3.5 text-orange-500" />
-              <span>ОФІЦІЙНИЙ ВЕБПОРТАЛ • СЕЗОН 2026–2027</span>
+              <span>ІНФОРМАЦІЙНИЙ ПОРТАЛ • СЕЗОН 2026–2027</span>
             </div>
 
             <div className="space-y-2">
@@ -35,7 +35,7 @@ export const HeroBanner: React.FC = () => {
                 АБЛ РІВНЕНЩИНИ
               </h1>
               <p className="text-lg sm:text-2xl font-bold text-slate-300 uppercase tracking-wide">
-                Аматорська баскетбольна ліга Рівненської області
+                Інформаційний портал Аматорської баскетбольної ліги
               </p>
             </div>
 
@@ -113,7 +113,7 @@ export const HeroBanner: React.FC = () => {
               <div className="relative w-64 h-64 sm:w-80 sm:h-80 rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950 p-6 border border-slate-700/80 shadow-2xl flex flex-col items-center justify-center">
                 <img
                   src="/logos/abl_league.png"
-                  alt="Офіційна емблема АБЛ Рівненщини"
+                  alt="Емблема АБЛ Рівненщини"
                   className="w-44 h-44 sm:w-56 sm:h-56 object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.8)] transition-transform duration-300 group-hover:scale-105"
                   referrerPolicy="no-referrer"
                 />
@@ -122,7 +122,7 @@ export const HeroBanner: React.FC = () => {
                     АБЛ РІВНЕНЩИНИ
                   </div>
                   <div className="text-[11px] font-semibold text-orange-400 tracking-wider">
-                    ОФІЦІЙНА ЕМБЛЕМА
+                    ЕМБЛЕМА ЛІГИ
                   </div>
                 </div>
               </div>

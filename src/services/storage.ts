@@ -239,6 +239,7 @@ export class StorageService {
         pointsDiff,
         points,
         form,
+        isWithdrawn: Boolean(team.isWithdrawn),
       };
     });
 
@@ -251,8 +252,11 @@ export class StorageService {
         return idxA - idxB;
       });
     } else {
-      // Automatic FIBA sorting
+      // Automatic FIBA sorting (withdrawn teams move to bottom)
       rows.sort((a, b) => {
+        if (Boolean(a.isWithdrawn) !== Boolean(b.isWithdrawn)) {
+          return a.isWithdrawn ? 1 : -1;
+        }
         if (b.points !== a.points) return b.points - a.points;
         if (b.pointsDiff !== a.pointsDiff) return b.pointsDiff - a.pointsDiff;
         if (b.pointsScored !== a.pointsScored) return b.pointsScored - a.pointsScored;
@@ -333,6 +337,18 @@ export class StorageService {
     const idx = db.teams.findIndex((t) => t.id === updatedTeam.id);
     if (idx !== -1) {
       db.teams[idx] = updatedTeam;
+      this.saveDatabase(db);
+    }
+  }
+
+  public static toggleTeamWithdrawn(teamId: string): void {
+    const db = this.getDatabase();
+    const idx = db.teams.findIndex((t) => t.id === teamId);
+    if (idx !== -1) {
+      db.teams[idx] = {
+        ...db.teams[idx],
+        isWithdrawn: !db.teams[idx].isWithdrawn,
+      };
       this.saveDatabase(db);
     }
   }
@@ -479,22 +495,22 @@ export class StorageService {
       db.matches[0].status = 'completed';
       db.matches[0].homeScore = 78;
       db.matches[0].awayScore = 71;
-      db.matches[0].quarters = { q1Home: 20, q1Away: 18, q2Home: 22, q2Away: 19, q3Home: 17, q3Away: 16, q4Home: 19, q4Away: 18 };
+      delete db.matches[0].quarters;
 
       db.matches[1].status = 'completed';
       db.matches[1].homeScore = 84;
       db.matches[1].awayScore = 89;
-      db.matches[1].quarters = { q1Home: 21, q1Away: 24, q2Home: 23, q2Away: 20, q3Home: 18, q3Away: 22, q4Home: 22, q4Away: 23 };
+      delete db.matches[1].quarters;
 
       db.matches[2].status = 'completed';
       db.matches[2].homeScore = 92;
       db.matches[2].awayScore = 68;
-      db.matches[2].quarters = { q1Home: 25, q1Away: 15, q2Home: 24, q2Away: 17, q3Home: 21, q3Away: 18, q4Home: 22, q4Away: 18 };
+      delete db.matches[2].quarters;
 
       db.matches[3].status = 'completed';
       db.matches[3].homeScore = 65;
       db.matches[3].awayScore = 74;
-      db.matches[3].quarters = { q1Home: 14, q1Away: 19, q2Home: 18, q2Away: 17, q3Home: 16, q3Away: 20, q4Home: 17, q4Away: 18 };
+      delete db.matches[3].quarters;
       
       this.saveDatabase(db);
     }

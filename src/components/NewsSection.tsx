@@ -15,8 +15,11 @@ export const NewsSection: React.FC = () => {
     );
   }
 
-  const featured = news.find((n) => n.featured) || news[0];
-  const remaining = news.filter((n) => n.id !== featured?.id);
+  const sortedNews = [...news].sort((a, b) =>
+    (b.publishedAt || '').localeCompare(a.publishedAt || '')
+  );
+  const featured = sortedNews.find((n) => n.featured) || sortedNews[0];
+  const remaining = sortedNews.filter((n) => n.id !== featured?.id);
 
   return (
     <div className="space-y-6">
@@ -26,11 +29,11 @@ export const NewsSection: React.FC = () => {
           <div className="flex items-center gap-2">
             <Newspaper className="w-5 h-5 text-orange-500" />
             <h2 className="font-athletic text-2xl sm:text-3xl font-extrabold uppercase text-white tracking-wide">
-              НОВИНИ ТА ПРЕС-РЕЛІЗИ АБЛ
+              НОВИНИ ТА АНОНСИ АБЛ
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-slate-400">
-            Офіційні повідомлення, підсумки турів та новини команд сезону 2026–2027
+            Повідомлення, підсумки турів та новини команд сезону 2026–2027
           </p>
         </div>
 
@@ -51,11 +54,15 @@ export const NewsSection: React.FC = () => {
           onClick={() => setSelectedNewsId(featured.id)}
           className="group cursor-pointer relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 to-[#121927] border border-slate-800 hover:border-orange-500/60 transition-all p-6 sm:p-8 shadow-xl flex flex-col md:flex-row items-center gap-6"
         >
-          <div className="w-full md:w-1/3 h-52 sm:h-64 rounded-xl bg-slate-950 p-4 flex items-center justify-center border border-slate-800 shrink-0">
+          <div className={`w-full md:w-1/3 h-52 sm:h-64 rounded-xl bg-slate-950 overflow-hidden flex items-center justify-center border border-slate-800 shrink-0 ${featured.imageUrl && !featured.imageUrl.startsWith('/logos/') ? '' : 'p-4'}`}>
             <img
               src={featured.imageUrl || '/logos/abl_league.png'}
               alt={featured.title}
-              className="max-h-full max-w-full object-contain filter drop-shadow group-hover:scale-105 transition-transform"
+              className={
+                featured.imageUrl && !featured.imageUrl.startsWith('/logos/')
+                  ? 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300'
+                  : 'max-h-full max-w-full object-contain filter drop-shadow group-hover:scale-105 transition-transform'
+              }
               referrerPolicy="no-referrer"
             />
           </div>
@@ -96,11 +103,15 @@ export const NewsSection: React.FC = () => {
             className="group cursor-pointer rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-orange-500/50 p-5 shadow-lg transition-all duration-200 hover:-translate-y-1 flex flex-col justify-between"
           >
             <div className="space-y-3">
-              <div className="h-44 rounded-xl bg-slate-950 p-3 flex items-center justify-center border border-slate-800/80">
+              <div className={`h-44 rounded-xl bg-slate-950 overflow-hidden flex items-center justify-center border border-slate-800/80 ${item.imageUrl && !item.imageUrl.startsWith('/logos/') ? '' : 'p-3'}`}>
                 <img
                   src={item.imageUrl || '/logos/abl_league.png'}
                   alt={item.title}
-                  className="max-h-full max-w-full object-contain filter drop-shadow group-hover:scale-105 transition-transform"
+                  className={
+                    item.imageUrl && !item.imageUrl.startsWith('/logos/')
+                      ? 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300'
+                      : 'max-h-full max-w-full object-contain filter drop-shadow group-hover:scale-105 transition-transform'
+                  }
                   referrerPolicy="no-referrer"
                 />
               </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { useLeague } from '../context/LeagueContext';
 import { Match, Team } from '../types';
 import { X, Calendar, MapPin, Clock, Trophy } from 'lucide-react';
+import { VenueStatusBadge } from './VenueStatusBadge';
 
 interface MatchDetailModalProps {
   matchId: string;
@@ -18,7 +19,8 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ matchId, onC
   const awayTeam = teams.find((t) => t.id === match.awayTeamId);
 
   const isCompleted = match.status === 'completed';
-  const q = match.quarters;
+  const homeBadge = match.homeBadge !== undefined ? match.homeBadge : 'Вдома';
+  const awayBadge = match.awayBadge !== undefined ? match.awayBadge : 'На виїзді';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -66,10 +68,10 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ matchId, onC
                 referrerPolicy="no-referrer"
               />
             </div>
+            <VenueStatusBadge badge={homeBadge} />
             <div className="font-extrabold text-white text-xs sm:text-sm uppercase tracking-wide">
               {homeTeam?.name}
             </div>
-            <div className="text-[11px] text-slate-400">ГОСПОДАРІ</div>
           </div>
 
           {/* Central Score / VS */}
@@ -105,61 +107,13 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ matchId, onC
                 referrerPolicy="no-referrer"
               />
             </div>
+            <VenueStatusBadge badge={awayBadge} />
             <div className="font-extrabold text-white text-xs sm:text-sm uppercase tracking-wide">
               {awayTeam?.name}
             </div>
-            <div className="text-[11px] text-slate-400">ГОСТІ</div>
           </div>
 
         </div>
-
-        {/* Quarters breakdown if completed */}
-        {isCompleted && q && (
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest text-center">
-              РАХУНОК ЗА ЧВЕРТЯМИ
-            </h4>
-            <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
-              <table className="w-full text-center text-xs font-mono">
-                <thead>
-                  <tr className="border-b border-slate-800 text-slate-400 text-[10px] uppercase">
-                    <th className="py-2 px-3 text-left">Команда</th>
-                    <th className="py-2 px-2">1-а</th>
-                    <th className="py-2 px-2">2-а</th>
-                    <th className="py-2 px-2">3-я</th>
-                    <th className="py-2 px-2">4-а</th>
-                    {q.otHome !== undefined && <th className="py-2 px-2">ОТ</th>}
-                    <th className="py-2 px-3 font-bold text-orange-400">ВСЬОГО</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 text-slate-200">
-                  <tr>
-                    <td className="py-2.5 px-3 text-left font-sans font-bold text-white truncate max-w-[120px]">
-                      {homeTeam?.shortName}
-                    </td>
-                    <td className="py-2.5 px-2">{q.q1Home}</td>
-                    <td className="py-2.5 px-2">{q.q2Home}</td>
-                    <td className="py-2.5 px-2">{q.q3Home}</td>
-                    <td className="py-2.5 px-2">{q.q4Home}</td>
-                    {q.otHome !== undefined && <td className="py-2.5 px-2">{q.otHome}</td>}
-                    <td className="py-2.5 px-3 font-bold text-orange-400">{match.homeScore}</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-3 text-left font-sans font-bold text-white truncate max-w-[120px]">
-                      {awayTeam?.shortName}
-                    </td>
-                    <td className="py-2.5 px-2">{q.q1Away}</td>
-                    <td className="py-2.5 px-2">{q.q2Away}</td>
-                    <td className="py-2.5 px-2">{q.q3Away}</td>
-                    <td className="py-2.5 px-2">{q.q4Away}</td>
-                    {q.otAway !== undefined && <td className="py-2.5 px-2">{q.otAway}</td>}
-                    <td className="py-2.5 px-3 font-bold text-orange-400">{match.awayScore}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
 
         {/* Venue Information */}
         <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-2.5 text-xs text-slate-300">

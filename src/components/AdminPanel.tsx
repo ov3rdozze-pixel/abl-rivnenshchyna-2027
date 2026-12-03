@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLeague } from '../context/LeagueContext';
 import {
   Team,
@@ -8,8 +8,10 @@ import {
   FinalFourConfig,
   RoundMvpAward,
   StandingsOverride,
+  VenueBadge,
 } from '../types';
-import { StorageService } from '../services/storage';
+import { VenueStatusBadge } from './VenueStatusBadge';
+import { compressImageToDataUrl } from '../utils/imageUpload';
 import {
   Settings,
   Trophy,
@@ -36,6 +38,10 @@ import {
   Clock,
   MapPin,
   Star,
+  Lock,
+  Image as ImageIcon,
+  Ban,
+  Undo2,
 } from 'lucide-react';
 
 export const AdminPanel: React.FC = () => {
@@ -55,6 +61,7 @@ export const AdminPanel: React.FC = () => {
     updateTeamStandingsOverride,
     resetStandingsOverrides,
     updateTeam,
+    toggleTeamWithdrawn,
     addPlayer,
     updatePlayer,
     deletePlayer,
@@ -71,17 +78,27 @@ export const AdminPanel: React.FC = () => {
     populateDemoResults,
     clearAllResults,
     resetDatabase,
-    refreshData,
+    adminEmail,
+    exportDatabaseJson,
+    importDatabaseJson,
   } = useLeague();
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'standings' | 'teams' | 'players' | 'matches' | 'mvp' | 'news' | 'finalfour' | 'database'
   >('overview');
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
+    setErrorMessage(null);
     setSaveMessage(msg);
     setTimeout(() => setSaveMessage(null), 3000);
+  };
+
+  const showError = (msg: string) => {
+    setSaveMessage(null);
+    setErrorMessage(msg);
+    setTimeout(() => setErrorMessage(null), 4500);
   };
 
   // ----------------------------------------------------
@@ -153,11 +170,19 @@ export const AdminPanel: React.FC = () => {
   const [isAddingMatch, setIsAddingMatch] = useState(false);
   const [editingUpcomingMatch, setEditingUpcomingMatch] = useState<Match | null>(null);
   const [editingScoreMatch, setEditingScoreMatch] = useState<Match | null>(null);
+  const [matchAdminFilter, setMatchAdminFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
+
+  const getTeamHomeArena = (teamId?: string): string => {
+    const found = teams.find((t) => t.id === teamId);
+    return found?.homeArena || 'Спорткомплекс НУВГП, м. Рівне';
+  };
 
   const [newMatch, setNewMatch] = useState<Partial<Match>>({
     round: 1,
     homeTeamId: 'kozyri',
     awayTeamId: 'shpaniv',
+    homeBadge: 'Вдома',
+    awayBadge: 'На виїзді',
     date: '2026-11-20',
     time: '14:00',
     venue: 'Спорткомплекс НУВГП, м. Рівне',
@@ -176,9 +201,11 @@ export const AdminPanel: React.FC = () => {
       round: Number(newMatch.round) || 1,
       homeTeamId: newMatch.homeTeamId,
       awayTeamId: newMatch.awayTeamId,
+      homeBadge: newMatch.homeBadge !== undefined ? newMatch.homeBadge : 'Вдома',
+      awayBadge: newMatch.awayBadge !== undefined ? newMatch.awayBadge : 'На виїзді',
       date: newMatch.date || '2026-11-20',
       time: newMatch.time || '14:00',
-      venue: newMatch.venue || 'Спорткомплекс НУВГП, м. Рівне',
+      venue: newMatch.venue || getTeamHomeArena(newMatch.homeTeamId),
       status: 'upcoming',
     };
     addMatch(matchToAdd);
@@ -197,7 +224,8 @@ export const AdminPanel: React.FC = () => {
   const handleSaveScoreMatch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingScoreMatch) return;
-    updateMatch(editingScoreMatch);
+    const { quarters: _omitQuarters, ...matchWithoutQuarters } = editingScoreMatch;
+    updateMatch(matchWithoutQuarters);
     setEditingScoreMatch(null);
     showNotification('Результат поєдинку успішно внесено, таблиця автоматично перерахована!');
   };
@@ -277,12 +305,87 @@ export const AdminPanel: React.FC = () => {
   const [editingNews, setEditingNews] = useState<NewsItem | null>(null);
   const [newNews, setNewNews] = useState<Partial<NewsItem>>({
     title: '',
-    category: 'Офіційно',
+    category: 'Новини',
     excerpt: '',
     content: '',
     imageUrl: '/logos/abl_league.png',
-    author: 'Оргкомітет АБЛ',
+    galleryImages: [],
+    publishedAt: new Date().toISOString().split('T')[0],
+    author: 'Редакція порталу',
+    featured: false,
   });
+
+  const handleNewsCoverUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'new' | 'edit'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file, 1200, 0.8, 180000);
+      if (target === 'new') {
+        setNewNews((prev) => ({ ...prev, imageUrl: dataUrl }));
+      } else {
+        setEditingNews((prev) => (prev ? { ...prev, imageUrl: dataUrl } : prev));
+      }
+      showNotification('Фото обкладинки завантажено!');
+    } catch {
+      showError('Не вдалося завантажити зображення. Спробуйте інший файл.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleNewsGalleryUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'new' | 'edit'
+  ) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const currentCount =
+      target === 'new'
+        ? (newNews.galleryImages || []).length
+        : (editingNews?.galleryImages || []).length;
+    const remainingSlots = Math.max(0, 4 - currentCount);
+
+    if (remainingSlots === 0) {
+      showError('Максимум 4 додаткових фото для однієї статті.');
+      e.target.value = '';
+      return;
+    }
+
+    const filesToProcess = files.slice(0, remainingSlots);
+    try {
+      const uploaded = await Promise.all(
+        filesToProcess.map((f) => compressImageToDataUrl(f, 1000, 0.76, 140000))
+      );
+      if (target === 'new') {
+        setNewNews((prev) => ({
+          ...prev,
+          galleryImages: [...(prev.galleryImages || []), ...uploaded].slice(0, 4),
+        }));
+      } else {
+        setEditingNews((prev) =>
+          prev
+            ? {
+                ...prev,
+                galleryImages: [...(prev.galleryImages || []), ...uploaded].slice(0, 4),
+              }
+            : prev
+        );
+      }
+      if (files.length > remainingSlots) {
+        showNotification(`Додано ${uploaded.length} фото (ліміт — 4 фото на статтю).`);
+      } else {
+        showNotification(`Додано фото до статті: ${uploaded.length}`);
+      }
+    } catch {
+      showError('Помилка під час завантаження фото.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleSaveNewNews = (e: React.FormEvent) => {
     e.preventDefault();
@@ -291,16 +394,28 @@ export const AdminPanel: React.FC = () => {
       id: `news_${Date.now()}`,
       title: newNews.title,
       slug: `news-${Date.now()}`,
-      category: newNews.category || 'Новина',
-      excerpt: newNews.excerpt || newNews.title,
+      category: newNews.category || 'Новини',
+      excerpt: newNews.excerpt || newNews.content.slice(0, 140),
       content: newNews.content,
       imageUrl: newNews.imageUrl || '/logos/abl_league.png',
-      publishedAt: new Date().toISOString().split('T')[0],
-      author: newNews.author || 'Пресслужба АБЛ',
-      featured: false,
+      galleryImages: newNews.galleryImages || [],
+      publishedAt: newNews.publishedAt || new Date().toISOString().split('T')[0],
+      author: newNews.author || 'Редакція порталу',
+      featured: Boolean(newNews.featured),
     };
     addNews(itemToAdd);
     setIsAddingNews(false);
+    setNewNews({
+      title: '',
+      category: 'Новини',
+      excerpt: '',
+      content: '',
+      imageUrl: '/logos/abl_league.png',
+      galleryImages: [],
+      publishedAt: new Date().toISOString().split('T')[0],
+      author: 'Редакція порталу',
+      featured: false,
+    });
     showNotification('Новину успішно опубліковано!');
   };
 
@@ -317,10 +432,18 @@ export const AdminPanel: React.FC = () => {
   // ----------------------------------------------------
   const [ffConfig, setFfConfig] = useState<FinalFourConfig>(() => ({ ...finalFour }));
 
+  useEffect(() => {
+    setFfConfig({ ...finalFour });
+  }, [finalFour]);
+
+  useEffect(() => {
+    setFfConfig({ ...finalFour });
+  }, [finalFour]);
+
   const handleAutoPickTop4 = () => {
-    const top4 = standings.slice(0, 4).map((s) => s.teamId);
+    const top4 = standings.filter((s) => !s.isWithdrawn).slice(0, 4).map((s) => s.teamId);
     if (top4.length < 4) {
-      alert('Недостатньо команд у турнірній таблиці.');
+      alert('Недостатньо активних команд у турнірній таблиці.');
       return;
     }
     const updated: FinalFourConfig = {
@@ -351,7 +474,7 @@ export const AdminPanel: React.FC = () => {
   // DATABASE BACKUP & RESTORE
   // ----------------------------------------------------
   const handleExportJson = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(StorageService.exportDatabaseJson());
+    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(exportDatabaseJson());
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
     downloadAnchor.setAttribute('download', `abl_rivne_backup_${new Date().toISOString().split('T')[0]}.json`);
@@ -362,18 +485,19 @@ export const AdminPanel: React.FC = () => {
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
-      const res = StorageService.importDatabaseJson(content);
+      const res = await importDatabaseJson(content);
       if (res.success) {
-        refreshData();
-        showNotification('Базу даних успішно відновлено з файлу!');
+        showNotification('Базу даних Firestore успішно відновлено з файлу!');
       } else {
-        alert(res.error || 'Помилка імпорту');
+        showError(res.error || 'Помилка імпорту');
       }
+      input.value = '';
     };
     reader.readAsText(file);
   };
@@ -381,11 +505,17 @@ export const AdminPanel: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       
-      {/* Toast Notification */}
+      {/* Toast Notifications */}
       {saveMessage && (
         <div className="fixed top-24 right-6 z-50 flex items-center gap-2 px-4 py-3 bg-emerald-600 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-2xl animate-bounce">
           <CheckCircle2 className="w-4 h-4" />
           <span>{saveMessage}</span>
+        </div>
+      )}
+      {errorMessage && (
+        <div className="fixed top-24 right-6 z-50 flex items-center gap-2 px-4 py-3 bg-rose-600 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-2xl">
+          <AlertTriangle className="w-4 h-4" />
+          <span>{errorMessage}</span>
         </div>
       )}
 
@@ -496,7 +626,7 @@ export const AdminPanel: React.FC = () => {
               <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1">
                 <strong className="text-white block font-bold">3. Календар та найближчі матчі:</strong>
                 <p className="text-slate-400">
-                  Редагуйте дати, час, арени майбутніх поєдинків та вносьте фінальні рахунки з деталізацією за чвертями.
+                  Редагуйте дати, час, арени майбутніх поєдинків та вносьте фінальні рахунки матчів.
                 </p>
               </div>
               <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 space-y-1">
@@ -505,6 +635,60 @@ export const AdminPanel: React.FC = () => {
                   Призначайте найцінніших гравців за кожен тур чемпіонату, система автоматично формує рейтинг за кількістю нагород MVP.
                 </p>
               </div>
+            </div>
+          </div>
+
+          {/* Firebase Auth & Cloud Firestore Status */}
+          <div className="p-6 rounded-2xl bg-[#0f141e] border border-orange-500/30 space-y-5 shadow-lg">
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-orange-600/20 border border-orange-500/40 flex items-center justify-center text-orange-400">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-athletic text-xl font-bold uppercase text-white tracking-wide">
+                    ЗАХИСТ FIREBASE ТА ХМАРНА СИНХРОНІЗАЦІЯ
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Дані зберігаються у хмарній базі Firestore та миттєво оновлюються для всіх відвідувачів сайту.
+                  </p>
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                Firebase Live Active
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                <span className="text-[11px] font-bold text-slate-400 uppercase block">
+                  Авторизований адміністратор (Google Auth)
+                </span>
+                <span className="text-sm font-bold text-white break-all">
+                  {adminEmail || 'Підтверджений акаунт Google'}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                <span className="text-[11px] font-bold text-slate-400 uppercase block">
+                  Статус прав запису (Firestore Rules)
+                </span>
+                <span className="text-sm font-bold text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Повний доступ адміністратора підтверджено</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2 text-xs text-slate-400">
+              <strong className="text-slate-200 block font-bold uppercase tracking-wider">
+                Секретні способи відкрити вікно входу:
+              </strong>
+              <ul className="list-disc list-inside space-y-1 text-slate-400">
+                <li><strong className="text-orange-400 font-semibold">Потрійний клік:</strong> Швидко натисніть 3 рази на емблему АБЛ у шапці сайту.</li>
+                <li><strong className="text-orange-400 font-semibold">Гарячі клавіші:</strong> Натисніть <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-[10px]">Ctrl + Shift + A</kbd> або <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-[10px]">Alt + A</kbd> будь-де на сайті.</li>
+                <li><strong className="text-orange-400 font-semibold">Адреса посилання:</strong> Додайте <code className="text-orange-300 font-mono">#admin</code> у кінець адреси сайту в браузері.</li>
+                <li><strong className="text-orange-400 font-semibold">Прихований замок:</strong> Маленький непомітний значок замка біля знака © у самому низу сайту.</li>
+              </ul>
             </div>
           </div>
         </div>
@@ -591,70 +775,114 @@ export const AdminPanel: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {standings.map((row, idx) => (
-                  <tr key={row.teamId} className="hover:bg-slate-800/40">
-                    <td className="py-3 px-3 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <span className="font-athletic text-base font-bold text-slate-300 w-5">
-                          #{row.rank}
-                        </span>
-                        <div className="flex flex-col gap-0.5">
+                {standings.map((row, idx) => {
+                  const isWithdrawn = Boolean(row.isWithdrawn);
+                  return (
+                    <tr
+                      key={row.teamId}
+                      className={`hover:bg-slate-800/40 transition-all ${
+                        isWithdrawn ? 'opacity-50 hover:opacity-75 bg-rose-950/15' : ''
+                      }`}
+                    >
+                      <td className="py-3 px-3 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span className={`font-athletic text-base font-bold w-5 ${isWithdrawn ? 'text-rose-400/70 line-through' : 'text-slate-300'}`}>
+                            #{row.rank}
+                          </span>
+                          <div className="flex flex-col gap-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveTeamInStandings(row.teamId, 'up')}
+                              className="p-1 rounded bg-slate-800 hover:bg-orange-600 disabled:opacity-20 text-white transition-colors"
+                              title="Перемістити вище"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === standings.length - 1}
+                              onClick={() => moveTeamInStandings(row.teamId, 'down')}
+                              className="p-1 rounded bg-slate-800 hover:bg-orange-600 disabled:opacity-20 text-white transition-colors"
+                              title="Перемістити нижче"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <img
+                            src={row.team.logoUrl}
+                            alt=""
+                            className={`w-6 h-6 object-contain ${isWithdrawn ? 'grayscale opacity-75' : ''}`}
+                          />
+                          <span
+                            className={`font-extrabold uppercase ${
+                              isWithdrawn ? 'text-slate-300 line-through decoration-rose-400/90 decoration-2' : 'text-white'
+                            }`}
+                          >
+                            {row.team.name}
+                          </span>
+                          {isWithdrawn && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold uppercase">
+                              Знята
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className={`py-3 px-3 text-center font-mono ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>{row.played}</td>
+                      <td className={`py-3 px-3 text-center font-mono text-emerald-400 font-bold ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>{row.wins}</td>
+                      <td className={`py-3 px-3 text-center font-mono text-rose-400 font-bold ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>{row.losses}</td>
+                      <td className={`py-3 px-3 text-center font-mono text-slate-300 ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>{row.pointsScored}</td>
+                      <td className={`py-3 px-3 text-center font-mono text-slate-400 ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>{row.pointsAllowed}</td>
+                      <td className={`py-3 px-3 text-center font-athletic text-base font-extrabold text-orange-400 ${isWithdrawn ? 'line-through decoration-rose-400/80' : ''}`}>
+                        {row.points}
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            disabled={idx === 0}
-                            onClick={() => moveTeamInStandings(row.teamId, 'up')}
-                            className="p-1 rounded bg-slate-800 hover:bg-orange-600 disabled:opacity-20 text-white transition-colors"
-                            title="Перемістити вище"
+                            onClick={() => {
+                              toggleTeamWithdrawn(row.teamId);
+                              showNotification(
+                                isWithdrawn
+                                  ? `Команду ${row.team.name} повернуто до таблиці`
+                                  : `Команду ${row.team.name} викреслено («Знята»)`
+                              );
+                            }}
+                            className={`px-2.5 py-1 text-xs font-bold rounded inline-flex items-center gap-1 transition-colors ${
+                              isWithdrawn
+                                ? 'bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40'
+                                : 'bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30'
+                            }`}
                           >
-                            <ArrowUp className="w-3 h-3" />
+                            {isWithdrawn ? <Undo2 className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                            <span>{isWithdrawn ? 'Повернути' : 'Викреслити'}</span>
                           </button>
                           <button
-                            type="button"
-                            disabled={idx === standings.length - 1}
-                            onClick={() => moveTeamInStandings(row.teamId, 'down')}
-                            className="p-1 rounded bg-slate-800 hover:bg-orange-600 disabled:opacity-20 text-white transition-colors"
-                            title="Перемістити нижче"
+                            onClick={() => {
+                              setEditingStandingsTeamId(row.teamId);
+                              setStandingsOverrideForm({
+                                played: row.played,
+                                wins: row.wins,
+                                losses: row.losses,
+                                pointsScored: row.pointsScored,
+                                pointsAllowed: row.pointsAllowed,
+                                pointsDiff: row.pointsDiff,
+                                points: row.points,
+                              });
+                            }}
+                            className="px-2.5 py-1 bg-slate-800 hover:bg-orange-600 text-white text-xs font-bold rounded"
                           >
-                            <ArrowDown className="w-3 h-3" />
+                            Редагувати показники
                           </button>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
-                        <img src={row.team.logoUrl} alt="" className="w-6 h-6 object-contain" />
-                        <span className="font-extrabold text-white uppercase">{row.team.name}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-center font-mono">{row.played}</td>
-                    <td className="py-3 px-3 text-center font-mono text-emerald-400 font-bold">{row.wins}</td>
-                    <td className="py-3 px-3 text-center font-mono text-rose-400 font-bold">{row.losses}</td>
-                    <td className="py-3 px-3 text-center font-mono text-slate-300">{row.pointsScored}</td>
-                    <td className="py-3 px-3 text-center font-mono text-slate-400">{row.pointsAllowed}</td>
-                    <td className="py-3 px-3 text-center font-athletic text-base font-extrabold text-orange-400">
-                      {row.points}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <button
-                        onClick={() => {
-                          setEditingStandingsTeamId(row.teamId);
-                          setStandingsOverrideForm({
-                            played: row.played,
-                            wins: row.wins,
-                            losses: row.losses,
-                            pointsScored: row.pointsScored,
-                            pointsAllowed: row.pointsAllowed,
-                            pointsDiff: row.pointsDiff,
-                            points: row.points,
-                          });
-                        }}
-                        className="px-2.5 py-1 bg-slate-800 hover:bg-orange-600 text-white text-xs font-bold rounded"
-                      >
-                        Редагувати показники
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -777,16 +1005,25 @@ export const AdminPanel: React.FC = () => {
             {teams.map((team) => (
               <div
                 key={team.id}
-                className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3 flex flex-col justify-between"
+                className={`p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3 flex flex-col justify-between transition-opacity ${
+                  team.isWithdrawn ? 'opacity-60' : ''
+                }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-lg bg-slate-950 p-1 flex items-center justify-center shrink-0 border border-slate-800">
+                  <div className={`w-12 h-12 rounded-lg bg-slate-950 p-1 flex items-center justify-center shrink-0 border border-slate-800 ${team.isWithdrawn ? 'grayscale opacity-75' : ''}`}>
                     <img src={team.logoUrl} alt="" className="w-full h-full object-contain" />
                   </div>
-                  <div className="min-w-0">
-                    <h4 className="font-extrabold text-white text-sm uppercase truncate">
-                      {team.name}
-                    </h4>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h4 className={`font-extrabold text-sm uppercase truncate ${team.isWithdrawn ? 'text-slate-300 line-through decoration-rose-400/90' : 'text-white'}`}>
+                        {team.name}
+                      </h4>
+                      {team.isWithdrawn && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[9px] font-extrabold uppercase">
+                          Знята
+                        </span>
+                      )}
+                    </div>
                     <span className="text-xs text-slate-400 block truncate">{team.city}</span>
                   </div>
                 </div>
@@ -794,16 +1031,37 @@ export const AdminPanel: React.FC = () => {
                 <div className="text-xs text-slate-300 space-y-1 pt-2 border-t border-slate-800/80">
                   <div>Тренер: <strong>{team.coach || 'Не вказано'}</strong></div>
                   <div className="truncate">Арена: {team.homeArena || 'Не вказано'}</div>
-                  {team.contactPhone && <div>Тел: {team.contactPhone}</div>}
                 </div>
 
-                <button
-                  onClick={() => setEditingTeam({ ...team })}
-                  className="w-full mt-2 py-2 bg-slate-800 hover:bg-orange-600 hover:text-white text-slate-200 text-xs font-bold uppercase rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                  <span>Редагувати інформацію клубу</span>
-                </button>
+                <div className="flex items-center gap-2 mt-2">
+                  <button
+                    onClick={() => setEditingTeam({ ...team })}
+                    className="flex-1 py-2 bg-slate-800 hover:bg-orange-600 hover:text-white text-slate-200 text-xs font-bold uppercase rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    <span>Редагувати</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleTeamWithdrawn(team.id);
+                      showNotification(
+                        team.isWithdrawn
+                          ? `Команду ${team.name} повернуто`
+                          : `Команду ${team.name} позначено як «Знята»`
+                      );
+                    }}
+                    className={`px-3 py-2 text-xs font-bold uppercase rounded-lg transition-colors flex items-center justify-center gap-1 ${
+                      team.isWithdrawn
+                        ? 'bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40'
+                        : 'bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30'
+                    }`}
+                    title={team.isWithdrawn ? 'Повернути команду' : 'Викреслити команду (Знята)'}
+                  >
+                    {team.isWithdrawn ? <Undo2 className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
+                    <span>{team.isWithdrawn ? 'Повернути' : 'Викреслити'}</span>
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -820,7 +1078,7 @@ export const AdminPanel: React.FC = () => {
                 </h3>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 uppercase">Офіційна назва команди (ВЕЛИКИМИ ЛІТЕРАМИ)</label>
+                  <label className="text-xs font-bold text-slate-300 uppercase">Назва команди (ВЕЛИКИМИ ЛІТЕРАМИ)</label>
                   <input
                     type="text"
                     value={editingTeam.name}
@@ -859,27 +1117,6 @@ export const AdminPanel: React.FC = () => {
                     onChange={(e) => setEditingTeam({ ...editingTeam, homeArena: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
                   />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-300 uppercase">Email</label>
-                    <input
-                      type="email"
-                      value={editingTeam.contactEmail || ''}
-                      onChange={(e) => setEditingTeam({ ...editingTeam, contactEmail: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-300 uppercase">Телефон</label>
-                    <input
-                      type="text"
-                      value={editingTeam.contactPhone || ''}
-                      onChange={(e) => setEditingTeam({ ...editingTeam, contactPhone: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-                    />
-                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -975,7 +1212,7 @@ export const AdminPanel: React.FC = () => {
                 {players.filter((p) => p.teamId === playerTeamFilter).length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
-                      Склад цієї команди наразі порожній (склади відмінено). Ви можете додати офіційних гравців кнопкою «Додати нового гравця».
+                      Склад цієї команди наразі порожній (склади відмінено). Ви можете додати гравців кнопкою «Додати нового гравця».
                     </td>
                   </tr>
                 ) : (
@@ -1224,104 +1461,192 @@ export const AdminPanel: React.FC = () => {
       {/* ========================================================= */}
       {activeTab === 'matches' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h3 className="font-athletic text-xl font-bold uppercase text-white">
-              КАЛЕНДАР ТА РЕЗУЛЬТАТИ МАТЧІВ
-            </h3>
-            <button
-              onClick={() => setIsAddingMatch(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-500 text-white rounded-lg text-xs font-bold uppercase transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Запланувати новий матч</span>
-            </button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-athletic text-xl font-bold uppercase text-white">
+                КАЛЕНДАР ТА РЕЗУЛЬТАТИ МАТЧІВ (ПО ТУРАХ)
+              </h3>
+              <p className="text-xs text-slate-400">
+                Матчі згруповані за турами. При виборі команди арена підставляється автоматично.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center p-1 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-bold">
+                {[
+                  { id: 'all', label: 'Всі' },
+                  { id: 'upcoming', label: 'Розклад' },
+                  { id: 'completed', label: 'Результати' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setMatchAdminFilter(f.id as any)}
+                    className={`px-2.5 py-1 rounded uppercase transition-colors ${
+                      matchAdminFilter === f.id
+                        ? 'bg-orange-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => {
+                  const defaultHome = newMatch.homeTeamId || teams[0]?.id || 'kozyri';
+                  setNewMatch((prev) => ({
+                    ...prev,
+                    homeTeamId: defaultHome,
+                    venue: getTeamHomeArena(defaultHome),
+                    homeBadge: prev.homeBadge !== undefined ? prev.homeBadge : 'Вдома',
+                    awayBadge: prev.awayBadge !== undefined ? prev.awayBadge : 'На виїзді',
+                  }));
+                  setIsAddingMatch(true);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-500 text-white rounded-lg text-xs font-bold uppercase transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Запланувати новий матч</span>
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {matches.map((m) => {
-              const home = teams.find((t) => t.id === m.homeTeamId);
-              const away = teams.find((t) => t.id === m.awayTeamId);
+          {(() => {
+            const filtered = matches.filter((m) =>
+              matchAdminFilter === 'all' ? true : m.status === matchAdminFilter
+            );
+            const roundMap = new Map<number, Match[]>();
+            filtered.forEach((m) => {
+              const list = roundMap.get(m.round) || [];
+              list.push(m);
+              roundMap.set(m.round, list);
+            });
+            const grouped = Array.from(roundMap.entries()).sort((a, b) => a[0] - b[0]);
 
+            if (grouped.length === 0) {
               return (
-                <div
-                  key={m.id}
-                  className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3"
-                >
-                  <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-800">
-                    <span className="font-bold text-orange-400">ТУР {m.round}</span>
-                    <span className="text-slate-400">{m.date} • {m.time}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <img src={home?.logoUrl} alt="" className="w-6 h-6 object-contain shrink-0" />
-                      <span className="font-extrabold text-white text-xs truncate uppercase">{home?.name}</span>
-                    </div>
-
-                    <div className="px-3 text-center">
-                      {m.status === 'completed' ? (
-                        <span className="font-athletic text-xl font-extrabold text-orange-400">
-                          {m.homeScore} : {m.awayScore}
-                        </span>
-                      ) : (
-                        <span className="font-athletic text-sm font-bold text-slate-500">VS</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-1 justify-end min-w-0">
-                      <span className="font-extrabold text-white text-xs truncate uppercase text-right">{away?.name}</span>
-                      <img src={away?.logoUrl} alt="" className="w-6 h-6 object-contain shrink-0" />
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                    <span className="text-slate-400 text-[11px] truncate max-w-[50%]">{m.venue}</span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setEditingUpcomingMatch({ ...m })}
-                        className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded text-[11px]"
-                        title="Змінити дату, час, арену, команди"
-                      >
-                        Розклад
-                      </button>
-                      <button
-                        onClick={() => {
-                          setEditingScoreMatch({
-                            ...m,
-                            homeScore: m.homeScore ?? 80,
-                            awayScore: m.awayScore ?? 75,
-                            quarters: m.quarters || { q1Home: 20, q1Away: 18, q2Home: 20, q2Away: 19, q3Home: 20, q3Away: 18, q4Home: 20, q4Away: 20 },
-                            status: 'completed',
-                          });
-                        }}
-                        className="px-2.5 py-1 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded text-[11px]"
-                      >
-                        {m.status === 'completed' ? 'Змінити рахунок' : 'Внести рахунок'}
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (confirm('Видалити цей матч із календаря?')) {
-                            deleteMatch(m.id);
-                            showNotification('Матч видалено');
-                          }
-                        }}
-                        className="p-1 text-slate-400 hover:text-rose-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                <div className="p-8 text-center rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400">
+                  У цьому фільтрі матчів поки немає.
                 </div>
               );
-            })}
-          </div>
+            }
+
+            return (
+              <div className="space-y-6">
+                {grouped.map(([roundNum, roundMatches]) => (
+                  <div key={roundNum} className="space-y-3">
+                    <div className="flex items-center justify-between px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-800 border-l-4 border-l-orange-500">
+                      <span className="font-athletic text-lg font-extrabold text-white uppercase tracking-wider">
+                        ТУР {roundNum}
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-400">
+                        Матчів: {roundMatches.length}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {roundMatches.map((m) => {
+                        const home = teams.find((t) => t.id === m.homeTeamId);
+                        const away = teams.find((t) => t.id === m.awayTeamId);
+                        const homeBadge = m.homeBadge !== undefined ? m.homeBadge : 'Вдома';
+                        const awayBadge = m.awayBadge !== undefined ? m.awayBadge : 'На виїзді';
+
+                        return (
+                          <div
+                            key={m.id}
+                            className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3"
+                          >
+                            <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-800">
+                              <span className="font-bold text-orange-400">ТУР {m.round}</span>
+                              <span className="text-slate-400">{m.date} • {m.time}</span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <div className="flex flex-col items-center gap-0.5 shrink-0">
+                                  <img src={home?.logoUrl} alt="" className="w-7 h-7 object-contain" />
+                                  <VenueStatusBadge badge={homeBadge} compact />
+                                </div>
+                                <span className="font-extrabold text-white text-xs truncate uppercase">{home?.name}</span>
+                              </div>
+
+                              <div className="px-2 text-center shrink-0">
+                                {m.status === 'completed' ? (
+                                  <span className="font-athletic text-xl font-extrabold text-orange-400">
+                                    {m.homeScore} : {m.awayScore}
+                                  </span>
+                                ) : (
+                                  <span className="font-athletic text-sm font-bold text-slate-500">VS</span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2 flex-1 justify-end min-w-0">
+                                <span className="font-extrabold text-white text-xs truncate uppercase text-right">{away?.name}</span>
+                                <div className="flex flex-col items-center gap-0.5 shrink-0">
+                                  <img src={away?.logoUrl} alt="" className="w-7 h-7 object-contain" />
+                                  <VenueStatusBadge badge={awayBadge} compact />
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
+                              <span className="text-slate-400 text-[11px] truncate max-w-[48%]">{m.venue}</span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() =>
+                                    setEditingUpcomingMatch({
+                                      ...m,
+                                      homeBadge: m.homeBadge !== undefined ? m.homeBadge : 'Вдома',
+                                      awayBadge: m.awayBadge !== undefined ? m.awayBadge : 'На виїзді',
+                                    })
+                                  }
+                                  className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded text-[11px]"
+                                  title="Змінити дату, час, арену, команди та плашки"
+                                >
+                                  Розклад
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setEditingScoreMatch({
+                                      ...m,
+                                      homeScore: m.homeScore ?? 80,
+                                      awayScore: m.awayScore ?? 75,
+                                      status: 'completed',
+                                    });
+                                  }}
+                                  className="px-2.5 py-1 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded text-[11px]"
+                                >
+                                  {m.status === 'completed' ? 'Змінити рахунок' : 'Внести рахунок'}
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    if (confirm('Видалити цей матч із календаря?')) {
+                                      deleteMatch(m.id);
+                                      showNotification('Матч видалено');
+                                    }
+                                  }}
+                                  className="p-1 text-slate-400 hover:text-rose-400"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
 
           {/* Edit Match Schedule Modal */}
           {editingUpcomingMatch && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
               <form
                 onSubmit={handleSaveUpcomingMatchEdit}
-                className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+                className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
               >
                 <h3 className="font-athletic text-2xl font-bold uppercase text-white">
                   РЕДАГУВАННЯ РОЗКЛАДУ МАТЧУ
@@ -1336,19 +1661,45 @@ export const AdminPanel: React.FC = () => {
                     required
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-slate-300 uppercase">Господарі</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Команда 1 (Господарі)</label>
                     <select
                       value={editingUpcomingMatch.homeTeamId}
-                      onChange={(e) => setEditingUpcomingMatch({ ...editingUpcomingMatch, homeTeamId: e.target.value })}
+                      onChange={(e) => {
+                        const teamId = e.target.value;
+                        setEditingUpcomingMatch({
+                          ...editingUpcomingMatch,
+                          homeTeamId: teamId,
+                          venue: getTeamHomeArena(teamId),
+                        });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white text-xs"
                     >
                       {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Плашка під іконкою:</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(['Вдома', 'На виїзді', 'Нейтрал.', ''] as VenueBadge[]).map((b) => (
+                          <button
+                            key={b || 'none'}
+                            type="button"
+                            onClick={() => setEditingUpcomingMatch({ ...editingUpcomingMatch, homeBadge: b })}
+                            className={`px-1.5 py-1 rounded text-[10px] font-bold border transition-colors ${
+                              (editingUpcomingMatch.homeBadge ?? 'Вдома') === b
+                                ? 'bg-orange-600 text-white border-orange-500'
+                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {b || 'Без'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-xs font-bold text-slate-300 uppercase">Гості</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Команда 2 (Гості)</label>
                     <select
                       value={editingUpcomingMatch.awayTeamId}
                       onChange={(e) => setEditingUpcomingMatch({ ...editingUpcomingMatch, awayTeamId: e.target.value })}
@@ -1356,8 +1707,45 @@ export const AdminPanel: React.FC = () => {
                     >
                       {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Плашка під іконкою:</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(['Вдома', 'На виїзді', 'Нейтрал.', ''] as VenueBadge[]).map((b) => (
+                          <button
+                            key={b || 'none'}
+                            type="button"
+                            onClick={() => setEditingUpcomingMatch({ ...editingUpcomingMatch, awayBadge: b })}
+                            className={`px-1.5 py-1 rounded text-[10px] font-bold border transition-colors ${
+                              (editingUpcomingMatch.awayBadge ?? 'На виїзді') === b
+                                ? 'bg-orange-600 text-white border-orange-500'
+                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {b || 'Без'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditingUpcomingMatch({ ...editingUpcomingMatch, homeBadge: 'Вдома', awayBadge: 'На виїзді' })}
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold"
+                  >
+                    Стандарт: Вдома / На виїзді
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingUpcomingMatch({ ...editingUpcomingMatch, homeBadge: 'Нейтрал.', awayBadge: 'Нейтрал.' })}
+                    className="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[10px] font-bold"
+                  >
+                    Обом: Нейтрал.
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300 uppercase">Дата</label>
@@ -1380,12 +1768,47 @@ export const AdminPanel: React.FC = () => {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-300 uppercase">Арена / Місце</label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Арена / Місце (авто з команди)</label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditingUpcomingMatch({ ...editingUpcomingMatch, venue: getTeamHomeArena(editingUpcomingMatch.homeTeamId) })}
+                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-orange-400"
+                      >
+                        Арена 1-ї
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingUpcomingMatch({ ...editingUpcomingMatch, venue: getTeamHomeArena(editingUpcomingMatch.awayTeamId) })}
+                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-sky-400"
+                      >
+                        Арена 2-ї
+                      </button>
+                    </div>
+                  </div>
+                  <select
+                    value={teams.some((t) => t.homeArena === editingUpcomingMatch.venue) ? editingUpcomingMatch.venue : '__custom__'}
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom__') {
+                        setEditingUpcomingMatch({ ...editingUpcomingMatch, venue: e.target.value });
+                      }
+                    }}
+                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white text-xs"
+                  >
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.homeArena}>
+                        {t.shortName} — {t.homeArena}
+                      </option>
+                    ))}
+                    <option value="__custom__">Інша арена (ввести вручну нижче)</option>
+                  </select>
                   <input
                     type="text"
                     value={editingUpcomingMatch.venue}
                     onChange={(e) => setEditingUpcomingMatch({ ...editingUpcomingMatch, venue: e.target.value })}
+                    placeholder="Назва арени або спортзалу"
                     className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white text-xs"
                     required
                   />
@@ -1447,89 +1870,6 @@ export const AdminPanel: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Quarters (Q1, Q2, Q3, Q4) */}
-                <div className="space-y-2 pt-2 border-t border-slate-800">
-                  <label className="text-xs font-bold text-slate-300 uppercase">Рахунок за чвертями (Q1, Q2, Q3, Q4)</label>
-                  <div className="grid grid-cols-4 gap-2 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-400">1-а (Госп/Гість)</span>
-                      <div className="flex gap-1">
-                        <input
-                          type="number"
-                          placeholder="20"
-                          value={editingScoreMatch.quarters?.q1Home ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q1Home: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                        <input
-                          type="number"
-                          placeholder="18"
-                          value={editingScoreMatch.quarters?.q1Away ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q1Away: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400">2-а (Госп/Гість)</span>
-                      <div className="flex gap-1">
-                        <input
-                          type="number"
-                          placeholder="22"
-                          value={editingScoreMatch.quarters?.q2Home ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q2Home: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                        <input
-                          type="number"
-                          placeholder="19"
-                          value={editingScoreMatch.quarters?.q2Away ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q2Away: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400">3-я (Госп/Гість)</span>
-                      <div className="flex gap-1">
-                        <input
-                          type="number"
-                          placeholder="19"
-                          value={editingScoreMatch.quarters?.q3Home ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q3Home: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                        <input
-                          type="number"
-                          placeholder="17"
-                          value={editingScoreMatch.quarters?.q3Away ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q3Away: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400">4-а (Госп/Гість)</span>
-                      <div className="flex gap-1">
-                        <input
-                          type="number"
-                          placeholder="21"
-                          value={editingScoreMatch.quarters?.q4Home ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q4Home: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                        <input
-                          type="number"
-                          placeholder="19"
-                          value={editingScoreMatch.quarters?.q4Away ?? ''}
-                          onChange={(e) => setEditingScoreMatch({ ...editingScoreMatch, quarters: { ...(editingScoreMatch.quarters as any), q4Away: parseInt(e.target.value) || 0 } })}
-                          className="w-1/2 bg-slate-950 border border-slate-700 rounded p-1 text-center text-white"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
                 <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
                   <button
                     type="button"
@@ -1554,7 +1894,7 @@ export const AdminPanel: React.FC = () => {
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
               <form
                 onSubmit={handleSaveNewMatch}
-                className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+                className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
               >
                 <h3 className="font-athletic text-2xl font-bold uppercase text-white">
                   ЗАПЛАНУВАТИ МАТЧ
@@ -1569,12 +1909,19 @@ export const AdminPanel: React.FC = () => {
                     required
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-300 uppercase">Господарі</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Команда 1 (Господарі)</label>
                     <select
                       value={newMatch.homeTeamId}
-                      onChange={(e) => setNewMatch({ ...newMatch, homeTeamId: e.target.value })}
+                      onChange={(e) => {
+                        const teamId = e.target.value;
+                        setNewMatch({
+                          ...newMatch,
+                          homeTeamId: teamId,
+                          venue: getTeamHomeArena(teamId),
+                        });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"
                     >
                       {teams.map((t) => (
@@ -1583,9 +1930,28 @@ export const AdminPanel: React.FC = () => {
                         </option>
                       ))}
                     </select>
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Плашка під іконкою:</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(['Вдома', 'На виїзді', 'Нейтрал.', ''] as VenueBadge[]).map((b) => (
+                          <button
+                            key={b || 'none'}
+                            type="button"
+                            onClick={() => setNewMatch({ ...newMatch, homeBadge: b })}
+                            className={`px-1.5 py-1 rounded text-[10px] font-bold border transition-colors ${
+                              (newMatch.homeBadge ?? 'Вдома') === b
+                                ? 'bg-orange-600 text-white border-orange-500'
+                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {b || 'Без'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-300 uppercase">Гості</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Команда 2 (Гості)</label>
                     <select
                       value={newMatch.awayTeamId}
                       onChange={(e) => setNewMatch({ ...newMatch, awayTeamId: e.target.value })}
@@ -1597,8 +1963,45 @@ export const AdminPanel: React.FC = () => {
                         </option>
                       ))}
                     </select>
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Плашка під іконкою:</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(['Вдома', 'На виїзді', 'Нейтрал.', ''] as VenueBadge[]).map((b) => (
+                          <button
+                            key={b || 'none'}
+                            type="button"
+                            onClick={() => setNewMatch({ ...newMatch, awayBadge: b })}
+                            className={`px-1.5 py-1 rounded text-[10px] font-bold border transition-colors ${
+                              (newMatch.awayBadge ?? 'На виїзді') === b
+                                ? 'bg-orange-600 text-white border-orange-500'
+                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {b || 'Без'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setNewMatch({ ...newMatch, homeBadge: 'Вдома', awayBadge: 'На виїзді' })}
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold"
+                  >
+                    Стандарт: Вдома / На виїзді
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewMatch({ ...newMatch, homeBadge: 'Нейтрал.', awayBadge: 'Нейтрал.' })}
+                    className="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[10px] font-bold"
+                  >
+                    Обом: Нейтрал.
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-xs font-bold text-slate-300 uppercase">Дата</label>
@@ -1621,12 +2024,47 @@ export const AdminPanel: React.FC = () => {
                     />
                   </div>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 uppercase">Місце проведення</label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Місце проведення (авто з команди)</label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setNewMatch({ ...newMatch, venue: getTeamHomeArena(newMatch.homeTeamId) })}
+                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-orange-400"
+                      >
+                        Арена 1-ї
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewMatch({ ...newMatch, venue: getTeamHomeArena(newMatch.awayTeamId) })}
+                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-sky-400"
+                      >
+                        Арена 2-ї
+                      </button>
+                    </div>
+                  </div>
+                  <select
+                    value={teams.some((t) => t.homeArena === newMatch.venue) ? newMatch.venue : '__custom__'}
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom__') {
+                        setNewMatch({ ...newMatch, venue: e.target.value });
+                      }
+                    }}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                  >
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.homeArena}>
+                        {t.shortName} — {t.homeArena}
+                      </option>
+                    ))}
+                    <option value="__custom__">Інша арена (ввести вручну нижче)</option>
+                  </select>
                   <input
                     type="text"
                     value={newMatch.venue}
                     onChange={(e) => setNewMatch({ ...newMatch, venue: e.target.value })}
+                    placeholder="Назва арени або спортзалу"
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
                     required
                   />
@@ -2021,24 +2459,39 @@ export const AdminPanel: React.FC = () => {
           </div>
 
           <div className="space-y-3">
-            {news.map((item) => (
+            {[...news]
+              .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''))
+              .map((item) => (
               <div
                 key={item.id}
                 className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-12 rounded-lg bg-slate-950 p-1 flex items-center justify-center shrink-0 border border-slate-800">
-                    <img src={item.imageUrl || '/logos/abl_league.png'} alt="" className="w-full h-full object-contain" />
+                  <div className="w-14 h-12 rounded-lg bg-slate-950 overflow-hidden flex items-center justify-center shrink-0 border border-slate-800">
+                    <img
+                      src={item.imageUrl || '/logos/abl_league.png'}
+                      alt=""
+                      className={
+                        item.imageUrl && !item.imageUrl.startsWith('/logos/')
+                          ? 'w-full h-full object-cover'
+                          : 'w-full h-full object-contain p-1'
+                      }
+                    />
                   </div>
                   <div className="min-w-0">
                     <h4 className="font-bold text-white text-sm truncate">{item.title}</h4>
-                    <span className="text-xs text-slate-400">{item.publishedAt} • {item.category}</span>
+                    <span className="text-xs text-slate-400">
+                      {item.publishedAt} • {item.category}
+                      {item.galleryImages && item.galleryImages.length > 0
+                        ? ` • ${item.galleryImages.length} додаткових фото`
+                        : ''}
+                    </span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => setEditingNews({ ...item })}
+                    onClick={() => setEditingNews({ ...item, galleryImages: item.galleryImages || [] })}
                     className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
                   >
                     <Edit2 className="w-4 h-4" />
@@ -2064,11 +2517,12 @@ export const AdminPanel: React.FC = () => {
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
               <form
                 onSubmit={handleSaveNewNews}
-                className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+                className="w-full max-w-2xl rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
               >
                 <h3 className="font-athletic text-2xl font-bold uppercase text-white">
                   НОВА ПУБЛІКАЦІЯ
                 </h3>
+
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-300 uppercase">Заголовок новини</label>
                   <input
@@ -2079,6 +2533,142 @@ export const AdminPanel: React.FC = () => {
                     required
                   />
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Категорія</label>
+                    <input
+                      type="text"
+                      value={newNews.category || ''}
+                      onChange={(e) => setNewNews({ ...newNews, category: e.target.value })}
+                      placeholder="Новини / Огляд туру / Анонс"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Дата публікації</label>
+                    <input
+                      type="date"
+                      value={newNews.publishedAt || ''}
+                      onChange={(e) => setNewNews({ ...newNews, publishedAt: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Автор</label>
+                    <input
+                      type="text"
+                      value={newNews.author || ''}
+                      onChange={(e) => setNewNews({ ...newNews, author: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-300 uppercase">Короткий опис (анонс)</label>
+                  <input
+                    type="text"
+                    value={newNews.excerpt || ''}
+                    onChange={(e) => setNewNews({ ...newNews, excerpt: e.target.value })}
+                    placeholder="Короткий вступ для картки новини"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                {/* Main Article Photo Upload */}
+                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-200 uppercase flex items-center gap-1.5">
+                      <ImageIcon className="w-4 h-4 text-orange-400" />
+                      <span>Головне фото статті</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Завантажити фото</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleNewsCoverUpload(e, 'new')}
+                          className="hidden"
+                        />
+                      </label>
+                      {newNews.imageUrl && newNews.imageUrl !== '/logos/abl_league.png' && (
+                        <button
+                          type="button"
+                          onClick={() => setNewNews({ ...newNews, imageUrl: '/logos/abl_league.png' })}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+                        >
+                          Скинути
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="w-24 h-16 rounded-lg bg-slate-900 border border-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                      <img
+                        src={newNews.imageUrl || '/logos/abl_league.png'}
+                        alt="Превʼю"
+                        className={
+                          newNews.imageUrl && !newNews.imageUrl.startsWith('/logos/')
+                            ? 'w-full h-full object-cover'
+                            : 'max-h-full max-w-full object-contain p-1'
+                        }
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={newNews.imageUrl || ''}
+                      onChange={(e) => setNewNews({ ...newNews, imageUrl: e.target.value })}
+                      placeholder="Або вставте посилання на фото (URL)"
+                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Additional Gallery Photos */}
+                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-200 uppercase">
+                      Додаткові фото всередину статті ({(newNews.galleryImages || []).length}/4)
+                    </label>
+                    <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-orange-400 text-xs font-bold flex items-center gap-1.5 transition-colors">
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Додати фото</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => handleNewsGalleryUpload(e, 'new')}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                  {(newNews.galleryImages || []).length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {(newNews.galleryImages || []).map((imgSrc, idx) => (
+                        <div key={idx} className="relative group h-20 rounded-lg overflow-hidden border border-slate-800">
+                          <img src={imgSrc} alt="" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewNews({
+                                ...newNews,
+                                galleryImages: (newNews.galleryImages || []).filter((_, i) => i !== idx),
+                              })
+                            }
+                            className="absolute top-1 right-1 p-1 rounded bg-black/75 text-white hover:bg-rose-600"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-300 uppercase">Повний текст статті</label>
                   <textarea
@@ -2089,6 +2679,17 @@ export const AdminPanel: React.FC = () => {
                     required
                   />
                 </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(newNews.featured)}
+                    onChange={(e) => setNewNews({ ...newNews, featured: e.target.checked })}
+                    className="rounded border-slate-700 bg-slate-950 text-orange-600"
+                  />
+                  <span>Закріпити як головну новину</span>
+                </label>
+
                 <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
                   <button
                     type="button"
@@ -2113,7 +2714,7 @@ export const AdminPanel: React.FC = () => {
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
               <form
                 onSubmit={handleSaveEditNews}
-                className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+                className="w-full max-w-2xl rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
               >
                 <h3 className="font-athletic text-2xl font-bold uppercase text-white">
                   РЕДАГУВАННЯ СТАТТІ
@@ -2128,6 +2729,140 @@ export const AdminPanel: React.FC = () => {
                     required
                   />
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Категорія</label>
+                    <input
+                      type="text"
+                      value={editingNews.category}
+                      onChange={(e) => setEditingNews({ ...editingNews, category: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Дата публікації</label>
+                    <input
+                      type="date"
+                      value={editingNews.publishedAt || ''}
+                      onChange={(e) => setEditingNews({ ...editingNews, publishedAt: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-300 uppercase">Автор</label>
+                    <input
+                      type="text"
+                      value={editingNews.author}
+                      onChange={(e) => setEditingNews({ ...editingNews, author: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-300 uppercase">Короткий опис (анонс)</label>
+                  <input
+                    type="text"
+                    value={editingNews.excerpt}
+                    onChange={(e) => setEditingNews({ ...editingNews, excerpt: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                {/* Main Article Photo Upload */}
+                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-200 uppercase flex items-center gap-1.5">
+                      <ImageIcon className="w-4 h-4 text-orange-400" />
+                      <span>Головне фото статті</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Завантажити нове фото</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleNewsCoverUpload(e, 'edit')}
+                          className="hidden"
+                        />
+                      </label>
+                      {editingNews.imageUrl !== '/logos/abl_league.png' && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingNews({ ...editingNews, imageUrl: '/logos/abl_league.png' })}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+                        >
+                          Скинути
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="w-24 h-16 rounded-lg bg-slate-900 border border-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                      <img
+                        src={editingNews.imageUrl || '/logos/abl_league.png'}
+                        alt="Превʼю"
+                        className={
+                          editingNews.imageUrl && !editingNews.imageUrl.startsWith('/logos/')
+                            ? 'w-full h-full object-cover'
+                            : 'max-h-full max-w-full object-contain p-1'
+                        }
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={editingNews.imageUrl}
+                      onChange={(e) => setEditingNews({ ...editingNews, imageUrl: e.target.value })}
+                      placeholder="Або вставте посилання на фото (URL)"
+                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Additional Gallery Photos */}
+                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-200 uppercase">
+                      Додаткові фото всередину статті ({(editingNews.galleryImages || []).length}/4)
+                    </label>
+                    <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-orange-400 text-xs font-bold flex items-center gap-1.5 transition-colors">
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Додати фото</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => handleNewsGalleryUpload(e, 'edit')}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                  {(editingNews.galleryImages || []).length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {(editingNews.galleryImages || []).map((imgSrc, idx) => (
+                        <div key={idx} className="relative group h-20 rounded-lg overflow-hidden border border-slate-800">
+                          <img src={imgSrc} alt="" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingNews({
+                                ...editingNews,
+                                galleryImages: (editingNews.galleryImages || []).filter((_, i) => i !== idx),
+                              })
+                            }
+                            className="absolute top-1 right-1 p-1 rounded bg-black/75 text-white hover:bg-rose-600"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-300 uppercase">Повний текст статті</label>
                   <textarea
@@ -2138,6 +2873,17 @@ export const AdminPanel: React.FC = () => {
                     required
                   />
                 </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingNews.featured)}
+                    onChange={(e) => setEditingNews({ ...editingNews, featured: e.target.checked })}
+                    className="rounded border-slate-700 bg-slate-950 text-orange-600"
+                  />
+                  <span>Закріпити як головну новину</span>
+                </label>
+
                 <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
                   <button
                     type="button"

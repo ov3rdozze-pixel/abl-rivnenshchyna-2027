@@ -3,6 +3,7 @@ import { useLeague } from '../context/LeagueContext';
 import { HeroBanner } from './HeroBanner';
 import { StandingsTable } from './StandingsTable';
 import { Trophy, Calendar, Newspaper, ArrowRight, Shield, Flame, MapPin, Clock } from 'lucide-react';
+import { VenueStatusBadge } from './VenueStatusBadge';
 
 export const HomeView: React.FC = () => {
   const { matches, teams, news, setActiveTab, setSelectedMatchId, setSelectedNewsId, setSelectedTeamId, finalFour } = useLeague();
@@ -11,7 +12,9 @@ export const HomeView: React.FC = () => {
     .filter((m) => m.status === 'upcoming')
     .slice(0, 4);
 
-  const recentNews = news.slice(0, 3);
+  const recentNews = [...news]
+    .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''))
+    .slice(0, 3);
 
   const handleTeamClick = (teamId: string) => {
     setSelectedTeamId(teamId);
@@ -140,6 +143,8 @@ export const HomeView: React.FC = () => {
                 {nextUpcoming.map((m) => {
                   const home = teams.find((t) => t.id === m.homeTeamId);
                   const away = teams.find((t) => t.id === m.awayTeamId);
+                  const homeBadge = m.homeBadge !== undefined ? m.homeBadge : 'Вдома';
+                  const awayBadge = m.awayBadge !== undefined ? m.awayBadge : 'На виїзді';
                   return (
                     <div
                       key={m.id}
@@ -152,13 +157,19 @@ export const HomeView: React.FC = () => {
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <img src={home?.logoUrl} alt="" className="w-5 h-5 object-contain shrink-0" />
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            <img src={home?.logoUrl} alt="" className="w-6 h-6 object-contain" />
+                            <VenueStatusBadge badge={homeBadge} compact />
+                          </div>
                           <span className="text-xs font-bold text-white truncate">{home?.shortName}</span>
                         </div>
                         <span className="font-athletic text-xs font-bold text-slate-500 px-1">VS</span>
                         <div className="flex items-center gap-2 min-w-0 flex-1 justify-end text-right">
                           <span className="text-xs font-bold text-white truncate">{away?.shortName}</span>
-                          <img src={away?.logoUrl} alt="" className="w-5 h-5 object-contain shrink-0" />
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            <img src={away?.logoUrl} alt="" className="w-6 h-6 object-contain" />
+                            <VenueStatusBadge badge={awayBadge} compact />
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -171,7 +182,7 @@ export const HomeView: React.FC = () => {
             <div className="rounded-2xl bg-gradient-to-b from-slate-900 via-[#101522] to-[#0c1017] border border-slate-800 p-5 space-y-3.5 shadow-xl">
               <div className="flex items-center justify-between">
                 <span className="font-athletic text-base font-bold uppercase text-white tracking-wider">
-                  ОФІЦІЙНІ МЕДІА АБЛ
+                  МЕДІА-КАНАЛИ АБЛ
                 </span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-orange-500/15 text-orange-400 border border-orange-500/30">
                   ONLINE
@@ -237,7 +248,7 @@ export const HomeView: React.FC = () => {
                 <span>ОСТАННІ НОВИНИ АБЛ</span>
               </h3>
               <p className="text-xs text-slate-400">
-                Офіційні прес-релізи та новини баскетбольної спільноти краю
+                Дайджести, підсумки турів та новини баскетбольної спільноти краю
               </p>
             </div>
             <button
@@ -264,11 +275,15 @@ export const HomeView: React.FC = () => {
                 className="group cursor-pointer rounded-2xl bg-slate-900 border border-slate-800 hover:border-orange-500/50 p-5 transition-all hover:-translate-y-1 space-y-3 flex flex-col justify-between"
               >
                 <div className="space-y-3">
-                  <div className="h-40 rounded-xl bg-slate-950 p-3 flex items-center justify-center border border-slate-800">
+                  <div className={`h-40 rounded-xl bg-slate-950 overflow-hidden flex items-center justify-center border border-slate-800 ${item.imageUrl && !item.imageUrl.startsWith('/logos/') ? '' : 'p-3'}`}>
                     <img
                       src={item.imageUrl || '/logos/abl_league.png'}
                       alt=""
-                      className="max-h-full max-w-full object-contain filter drop-shadow group-hover:scale-105 transition-transform"
+                      className={
+                        item.imageUrl && !item.imageUrl.startsWith('/logos/')
+                          ? 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300'
+                          : 'max-h-full max-w-full object-contain filter drop-shadow group-hover:scale-105 transition-transform'
+                      }
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-400">

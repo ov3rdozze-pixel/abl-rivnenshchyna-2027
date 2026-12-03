@@ -13,6 +13,7 @@ export interface Team {
   secondaryColor: string;
   contactEmail?: string;
   contactPhone?: string;
+  isWithdrawn?: boolean;
 }
 
 export type PlayerPosition = 'PG' | 'SG' | 'SF' | 'PF' | 'C' | 'G' | 'F';
@@ -62,11 +63,15 @@ export interface MatchTopPerformer {
   assists: number;
 }
 
+export type VenueBadge = 'Вдома' | 'На виїзді' | 'Нейтрал.' | '';
+
 export interface Match {
   id: string;
   round: number; // Тур 1, 2, 3...
   homeTeamId: string;
   awayTeamId: string;
+  homeBadge?: VenueBadge;
+  awayBadge?: VenueBadge;
   homeScore?: number;
   awayScore?: number;
   date: string; // YYYY-MM-DD
@@ -90,6 +95,7 @@ export interface StandingsRow {
   pointsDiff: number;
   points: number;
   form: ('W' | 'L')[];
+  isWithdrawn?: boolean;
 }
 
 export interface NewsItem {
@@ -99,6 +105,7 @@ export interface NewsItem {
   excerpt: string;
   content: string;
   imageUrl: string;
+  galleryImages?: string[];
   publishedAt: string;
   author: string;
   category: string;

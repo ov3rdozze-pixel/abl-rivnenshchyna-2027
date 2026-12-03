@@ -12,6 +12,8 @@ import {
   Check,
   X,
   AlertCircle,
+  Ban,
+  Undo2,
 } from 'lucide-react';
 
 interface StandingsTableProps {
@@ -31,6 +33,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
     resetStandingsOverrides,
     populateDemoResults,
     clearAllResults,
+    toggleTeamWithdrawn,
   } = useLeague();
 
   const [editingRow, setEditingRow] = useState<{ teamId: string; teamName: string; stats: StandingsOverride } | null>(null);
@@ -41,6 +44,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
   };
 
   const isZeroState = standings.every((s) => s.played === 0);
+  const hasWithdrawnTeams = standings.some((s) => s.isWithdrawn);
 
   const handleSaveRowOverride = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,6 +66,11 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
             {standingsMode === 'manual' && (
               <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-extrabold uppercase">
                 РУЧНЕ НАЛАШТУВАННЯ
+              </span>
+            )}
+            {hasWithdrawnTeams && (
+              <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-extrabold uppercase">
+                Знята
               </span>
             )}
           </div>
@@ -165,19 +174,26 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
               {!compact && (
                 <th className="py-3.5 px-3 text-center hidden sm:table-cell" title="Форма: останні 5 матчів">ФОРМА</th>
               )}
-              {isAdmin && standingsMode === 'manual' && (
-                <th className="py-3.5 px-3 text-right">РУЧНЕ КЕРУВАННЯ</th>
+              {isAdmin && (
+                <th className="py-3.5 px-3 text-right">
+                  {standingsMode === 'manual' ? 'РУЧНЕ КЕРУВАННЯ' : 'КЕРУВАННЯ'}
+                </th>
               )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 text-xs sm:text-sm">
             {standings.map((row, index) => {
-              const isFinalFourZone = row.rank <= 4;
+              const isWithdrawn = Boolean(row.isWithdrawn);
+              const isFinalFourZone = !isWithdrawn && row.rank <= 4;
               return (
                 <tr
                   key={row.teamId}
-                  className={`group transition-colors hover:bg-slate-800/60 ${
-                    isFinalFourZone ? 'bg-orange-500/[0.02]' : ''
+                  className={`group transition-all hover:bg-slate-800/60 ${
+                    isWithdrawn
+                      ? 'opacity-50 hover:opacity-75 bg-rose-950/15'
+                      : isFinalFourZone
+                      ? 'bg-orange-500/[0.02]'
+                      : ''
                   }`}
                 >
                   {/* Rank & Reorder controls if Admin */}
@@ -207,7 +223,9 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
                       )}
                       <div
                         className={`inline-flex items-center justify-center w-6 h-6 rounded font-athletic text-base font-bold ${
-                          row.rank === 1
+                          isWithdrawn
+                            ? 'bg-rose-500/10 text-rose-400/70 border border-rose-500/20 line-through'
+                            : row.rank === 1
                             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                             : row.rank <= 4
                             ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
@@ -225,7 +243,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
                       onClick={() => handleTeamClick(row.teamId)}
                       className="flex items-center gap-2.5 sm:gap-3 text-left group-hover:text-orange-400 transition-colors"
                     >
-                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-950 border border-slate-700/50 p-1 flex items-center justify-center shrink-0">
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-950 border border-slate-700/50 p-1 flex items-center justify-center shrink-0 ${isWithdrawn ? 'grayscale opacity-75' : ''}`}>
                         <img
                           src={row.team.logoUrl}
                           alt={row.team.name}
@@ -234,9 +252,22 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
                         />
                       </div>
                       <div className="flex flex-col">
-                        <span className="font-extrabold text-white group-hover:text-orange-400 tracking-wide uppercase transition-colors">
-                          {row.team.name}
-                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`font-extrabold tracking-wide uppercase transition-colors ${
+                              isWithdrawn
+                                ? 'text-slate-300 line-through decoration-rose-400/90 decoration-2'
+                                : 'text-white group-hover:text-orange-400'
+                            }`}
+                          >
+                            {row.team.name}
+                          </span>
+                          {isWithdrawn && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                              Знята
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[10px] text-slate-400 hidden sm:block">
                           {row.team.city}
                         </span>
@@ -246,33 +277,33 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
                   </td>
 
                   {/* Games Played */}
-                  <td className="py-3 px-2 text-center font-mono font-semibold text-slate-200">
+                  <td className={`py-3 px-2 text-center font-mono font-semibold text-slate-200 ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>
                     {row.played}
                   </td>
 
                   {/* Wins */}
-                  <td className="py-3 px-2 text-center font-mono font-semibold text-emerald-400">
+                  <td className={`py-3 px-2 text-center font-mono font-semibold text-emerald-400 ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>
                     {row.wins}
                   </td>
 
                   {/* Losses */}
-                  <td className="py-3 px-2 text-center font-mono font-semibold text-rose-400">
+                  <td className={`py-3 px-2 text-center font-mono font-semibold text-rose-400 ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>
                     {row.losses}
                   </td>
 
                   {/* Points Scored */}
-                  <td className="py-3 px-2 text-center font-mono text-slate-300 hidden md:table-cell">
+                  <td className={`py-3 px-2 text-center font-mono text-slate-300 hidden md:table-cell ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>
                     {row.pointsScored}
                   </td>
 
                   {/* Points Allowed */}
-                  <td className="py-3 px-2 text-center font-mono text-slate-400 hidden md:table-cell">
+                  <td className={`py-3 px-2 text-center font-mono text-slate-400 hidden md:table-cell ${isWithdrawn ? 'line-through decoration-slate-500/70' : ''}`}>
                     {row.pointsAllowed}
                   </td>
 
                   {/* Total Tournament Points */}
                   <td className="py-3 px-3 text-center">
-                    <span className="inline-block px-2.5 py-1 rounded bg-orange-500/10 border border-orange-500/30 font-athletic text-lg font-extrabold text-orange-400">
+                    <span className={`inline-block px-2.5 py-1 rounded bg-orange-500/10 border border-orange-500/30 font-athletic text-lg font-extrabold text-orange-400 ${isWithdrawn ? 'line-through decoration-rose-400/80' : ''}`}>
                       {row.points}
                     </span>
                   </td>
@@ -300,31 +331,49 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
                     </td>
                   )}
 
-                  {/* Manual Edit Button */}
-                  {isAdmin && standingsMode === 'manual' && (
+                  {/* Admin Controls: Cross out / Reinstate & Manual Edit */}
+                  {isAdmin && (
                     <td className="py-3 px-3 text-right">
-                      <button
-                        onClick={() =>
-                          setEditingRow({
-                            teamId: row.teamId,
-                            teamName: row.team.name,
-                            stats: {
-                              played: row.played,
-                              wins: row.wins,
-                              losses: row.losses,
-                              pointsScored: row.pointsScored,
-                              pointsAllowed: row.pointsAllowed,
-                              pointsDiff: row.pointsDiff,
-                              points: row.points,
-                            },
-                          })
-                        }
-                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-orange-600 text-slate-300 hover:text-white text-xs font-bold transition-colors inline-flex items-center gap-1"
-                        title="Змінити статистику рядка вручну"
-                      >
-                        <Edit2 className="w-3 h-3" />
-                        <span>Змінити</span>
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleTeamWithdrawn(row.teamId)}
+                          className={`px-2.5 py-1 rounded text-xs font-bold transition-colors inline-flex items-center gap-1 ${
+                            isWithdrawn
+                              ? 'bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40'
+                              : 'bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30'
+                          }`}
+                          title={isWithdrawn ? 'Повернути команду до активних' : 'Викреслити команду (Знята)'}
+                        >
+                          {isWithdrawn ? <Undo2 className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                          <span>{isWithdrawn ? 'Повернути' : 'Викреслити'}</span>
+                        </button>
+
+                        {standingsMode === 'manual' && (
+                          <button
+                            onClick={() =>
+                              setEditingRow({
+                                teamId: row.teamId,
+                                teamName: row.team.name,
+                                stats: {
+                                  played: row.played,
+                                  wins: row.wins,
+                                  losses: row.losses,
+                                  pointsScored: row.pointsScored,
+                                  pointsAllowed: row.pointsAllowed,
+                                  pointsDiff: row.pointsDiff,
+                                  points: row.points,
+                                },
+                              })
+                            }
+                            className="px-2.5 py-1 rounded bg-slate-800 hover:bg-orange-600 text-slate-300 hover:text-white text-xs font-bold transition-colors inline-flex items-center gap-1"
+                            title="Змінити статистику рядка вручну"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                            <span>Змінити</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -469,7 +518,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
 
       {/* Table Footer & Rules Legend */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-400 pt-2 px-1">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded bg-orange-500" />
             <span className="font-semibold text-slate-300">1–4 місця:</span>
@@ -483,6 +532,14 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ compact = false 
             <span className="w-2 h-2 rounded bg-rose-500" />
             <span>П — Поразка (червоний)</span>
           </div>
+          {hasWithdrawnTeams && (
+            <div className="flex items-center gap-1.5">
+              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold uppercase">
+                Знята
+              </span>
+              <span>— Команда вибула зі змагань</span>
+            </div>
+          )}
         </div>
 
         <div className="text-[11px] text-slate-400">

@@ -26,11 +26,11 @@ export const TeamsSection: React.FC = () => {
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-slate-400">
-            Офіційний реєстр дев'яти клубів Аматорської баскетбольної ліги Рівненщини
+            Перелік дев'яти клубів-учасників Аматорської баскетбольної ліги Рівненщини
           </p>
         </div>
         <div className="text-xs font-semibold text-orange-400 bg-orange-500/10 border border-orange-500/20 px-3 py-1.5 rounded-lg">
-          9 ЗАТВЕРДЖЕНИХ УЧАСНИКІВ
+          9 КОМАНД СЕЗОНУ
         </div>
       </div>
 
@@ -43,17 +43,23 @@ export const TeamsSection: React.FC = () => {
             <div
               key={team.id}
               onClick={() => setSelectedTeamId(team.id)}
-              className="group relative cursor-pointer overflow-hidden rounded-2xl bg-gradient-to-b from-[#111622] to-[#0c1017] border border-slate-800/90 hover:border-orange-500/60 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/60 flex flex-col justify-between"
+              className={`group relative cursor-pointer overflow-hidden rounded-2xl bg-gradient-to-b from-[#111622] to-[#0c1017] border border-slate-800/90 hover:border-orange-500/60 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/60 flex flex-col justify-between ${
+                team.isWithdrawn ? 'opacity-55 hover:opacity-85' : ''
+              }`}
             >
               {/* Top Accent Line */}
               <div
-                className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-orange-500 to-amber-500 opacity-80 group-hover:opacity-100 transition-opacity"
+                className={`absolute top-0 left-0 right-0 h-1 transition-opacity ${
+                  team.isWithdrawn
+                    ? 'bg-rose-600/80 opacity-80'
+                    : 'bg-gradient-to-r from-orange-500 to-amber-500 opacity-80 group-hover:opacity-100'
+                }`}
               />
 
               <div className="space-y-4">
                 {/* Header: Logo + Name */}
                 <div className="flex items-start gap-4">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-slate-950/80 border border-slate-700/60 p-2 flex items-center justify-center shrink-0 shadow-lg group-hover:scale-105 transition-transform">
+                  <div className={`w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-slate-950/80 border border-slate-700/60 p-2 flex items-center justify-center shrink-0 shadow-lg group-hover:scale-105 transition-transform ${team.isWithdrawn ? 'grayscale opacity-75' : ''}`}>
                     <img
                       src={team.logoUrl}
                       alt={team.name}
@@ -63,10 +69,21 @@ export const TeamsSection: React.FC = () => {
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-extrabold text-orange-400 tracking-wider uppercase mb-1">
-                      КОМАНДА #{index + 1}
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <span className="text-[10px] font-extrabold text-orange-400 tracking-wider uppercase">
+                        КОМАНДА #{index + 1}
+                      </span>
+                      {team.isWithdrawn && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold uppercase">
+                          Знята
+                        </span>
+                      )}
                     </div>
-                    <h3 className="font-extrabold text-white text-base sm:text-lg uppercase tracking-wide group-hover:text-orange-400 transition-colors leading-tight">
+                    <h3 className={`font-extrabold text-base sm:text-lg uppercase tracking-wide transition-colors leading-tight ${
+                      team.isWithdrawn
+                        ? 'text-slate-300 line-through decoration-rose-400/90 decoration-2'
+                        : 'text-white group-hover:text-orange-400'
+                    }`}>
                       {team.name}
                     </h3>
                     <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-1">

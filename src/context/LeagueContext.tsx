@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   LeagueDatabase,
+  LeagueSettings,
   StandingsRow,
   Team,
   Match,
@@ -12,6 +14,15 @@ import {
   StandingsOverride,
 } from '../types';
 import { StorageService } from '../services/storage';
+import { FirestoreLeagueService } from '../services/firestoreService';
+import { auth, googleProvider } from '../firebase';
+import {
+  INITIAL_DATABASE,
+  INITIAL_FINAL_FOUR,
+  INITIAL_MATCHES,
+  INITIAL_NEWS,
+  INITIAL_TEAMS,
+} from '../data/initialData';
 
 interface LeagueContextType {
   db: LeagueDatabase;
@@ -24,6 +35,8 @@ interface LeagueContextType {
   mvpAwards: RoundMvpAward[];
   mvpLeaderboard: MvpPlayerLeaderboard[];
   isAdmin: boolean;
+  adminEmail: string | null;
+  authReady: boolean;
   activeTab: string;
   selectedTeamId: string | null;
   selectedNewsId: string | null;
@@ -34,57 +47,101 @@ interface LeagueContextType {
   setSelectedTeamId: (id: string | null) => void;
   setSelectedNewsId: (id: string | null) => void;
   setSelectedMatchId: (id: string | null) => void;
-  loginAdmin: (password: string) => boolean;
-  logoutAdmin: () => void;
+  loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
+  logoutAdmin: () => Promise<void>;
   refreshData: () => void;
-  updateTeam: (team: Team) => void;
+  updateTeam: (team: Team) => Promise<void>;
+  toggleTeamWithdrawn: (teamId: string) => Promise<void>;
   addPlayer: (player: Player) => void;
   updatePlayer: (player: Player) => void;
   deletePlayer: (playerId: string) => void;
-  addMatch: (match: Match) => void;
-  updateMatch: (match: Match) => void;
-  deleteMatch: (matchId: string) => void;
-  addNews: (news: NewsItem) => void;
-  updateNews: (news: NewsItem) => void;
-  deleteNews: (newsId: string) => void;
-  updateFinalFour: (config: FinalFourConfig) => void;
-  addMvpAward: (award: RoundMvpAward) => void;
-  updateMvpAward: (award: RoundMvpAward) => void;
-  deleteMvpAward: (awardId: string) => void;
-  setStandingsMode: (mode: 'auto' | 'manual') => void;
-  moveTeamInStandings: (teamId: string, direction: 'up' | 'down') => void;
-  updateTeamStandingsOverride: (teamId: string, override: StandingsOverride) => void;
-  resetStandingsOverrides: () => void;
-  populateDemoResults: () => void;
-  clearAllResults: () => void;
-  resetDatabase: () => void;
+  addMatch: (match: Match) => Promise<void>;
+  updateMatch: (match: Match) => Promise<void>;
+  deleteMatch: (matchId: string) => Promise<void>;
+  addNews: (news: NewsItem) => Promise<void>;
+  updateNews: (news: NewsItem) => Promise<void>;
+  deleteNews: (newsId: string) => Promise<void>;
+  updateFinalFour: (config: FinalFourConfig) => Promise<void>;
+  addMvpAward: (award: RoundMvpAward) => Promise<void>;
+  updateMvpAward: (award: RoundMvpAward) => Promise<void>;
+  deleteMvpAward: (awardId: string) => Promise<void>;
+  setStandingsMode: (mode: 'auto' | 'manual') => Promise<void>;
+  moveTeamInStandings: (teamId: string, direction: 'up' | 'down') => Promise<void>;
+  updateTeamStandingsOverride: (teamId: string, override: StandingsOverride) => Promise<void>;
+  resetStandingsOverrides: () => Promise<void>;
+  populateDemoResults: () => Promise<void>;
+  clearAllResults: () => Promise<void>;
+  resetDatabase: () => Promise<void>;
+  exportDatabaseJson: () => string;
+  importDatabaseJson: (jsonString: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const LeagueContext = createContext<LeagueContextType | undefined>(undefined);
 
 export const LeagueProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [db, setDb] = useState<LeagueDatabase>(() => StorageService.getDatabase());
+  const [teams, setTeams] = useState<Team[]>(INITIAL_TEAMS);
+  const [matches, setMatches] = useState<Match[]>(INITIAL_MATCHES);
+  const [news, setNews] = useState<NewsItem[]>(INITIAL_NEWS);
+  const [mvpAwards, setMvpAwards] = useState<RoundMvpAward[]>([]);
+  const [settings, setSettings] = useState<LeagueSettings>(INITIAL_DATABASE.settings);
+  const [finalFour, setFinalFour] = useState<FinalFourConfig>(INITIAL_FINAL_FOUR);
+
   const [activeTab, setActiveTabState] = useState<string>('home');
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('ABL_ADMIN_AUTH') === 'true';
-    }
-    return false;
-  });
 
-  const refreshData = () => {
-    setDb(StorageService.getDatabase());
-  };
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
 
+  // Watch Firebase Authentication state
   useEffect(() => {
-    const unsubscribe = StorageService.subscribe(() => {
-      refreshData();
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        const adminOk = await FirestoreLeagueService.checkIsUserAdmin(user);
+        setIsAdmin(adminOk);
+        setAdminEmail(adminOk ? user.email || null : null);
+        if (adminOk) {
+          void FirestoreLeagueService.ensureInitialSeeded();
+        }
+      } else {
+        setIsAdmin(false);
+        setAdminEmail(null);
+      }
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to Firestore real-time updates only after authReady
+  useEffect(() => {
+    if (!authReady) return;
+    const unsubscribe = FirestoreLeagueService.subscribeAll({
+      onTeams: setTeams,
+      onMatches: setMatches,
+      onNews: setNews,
+      onMvpAwards: setMvpAwards,
+      onSettings: setSettings,
+      onFinalFour: setFinalFour,
     });
     return () => unsubscribe();
-  }, []);
+  }, [authReady]);
+
+  const db: LeagueDatabase = useMemo(
+    () => ({
+      version: '2.0.0-firebase',
+      lastUpdated: new Date().toISOString(),
+      settings,
+      teams,
+      players: [],
+      matches,
+      news,
+      finalFour,
+      mvpAwards,
+    }),
+    [settings, teams, matches, news, finalFour, mvpAwards]
+  );
 
   const standings = useMemo(() => StorageService.calculateStandings(db), [db]);
   const mvpLeaderboard = useMemo(() => StorageService.getMvpLeaderboard(db), [db]);
@@ -96,78 +153,203 @@ export const LeagueProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
-  const loginAdmin = (password: string): boolean => {
-    if (password === 'Igorok24' || password === 'igorok24') {
-      setIsAdmin(true);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('ABL_ADMIN_AUTH', 'true');
+  const loginWithGoogle = async (): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const adminOk = await FirestoreLeagueService.checkIsUserAdmin(cred.user);
+      if (!adminOk) {
+        const email = cred.user.email || 'невідомий акаунт';
+        await signOut(auth);
+        setIsAdmin(false);
+        setAdminEmail(null);
+        return {
+          success: false,
+          error: `Акаунт ${email} не має прав адміністратора АБЛ. Увійдіть із обліковим записом власника.`,
+        };
       }
-      return true;
+      setIsAdmin(true);
+      setAdminEmail(cred.user.email || null);
+      await FirestoreLeagueService.ensureInitialSeeded();
+      return { success: true };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Помилка входу через Google';
+      if (msg.includes('popup-closed-by-user')) {
+        return { success: false, error: 'Вікно входу було закрито.' };
+      }
+      return { success: false, error: `Не вдалося виконати вхід: ${msg}` };
     }
-    return false;
   };
 
-  const logoutAdmin = () => {
+  const logoutAdmin = async () => {
+    await signOut(auth);
     setIsAdmin(false);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('ABL_ADMIN_AUTH');
-    }
+    setAdminEmail(null);
   };
 
-  const updateTeam = (team: Team) => StorageService.updateTeam(team);
-  const addPlayer = (player: Player) => StorageService.addPlayer(player);
-  const updatePlayer = (player: Player) => StorageService.updatePlayer(player);
-  const deletePlayer = (playerId: string) => StorageService.deletePlayer(playerId);
-  const addMatch = (match: Match) => StorageService.addMatch(match);
-  const updateMatch = (match: Match) => StorageService.updateMatch(match);
-  const deleteMatch = (matchId: string) => StorageService.deleteMatch(matchId);
-  const addNews = (news: NewsItem) => StorageService.addNews(news);
-  const updateNews = (news: NewsItem) => StorageService.updateNews(news);
-  const deleteNews = (newsId: string) => StorageService.deleteNews(newsId);
-  const updateFinalFour = (config: FinalFourConfig) => StorageService.updateFinalFour(config);
+  const refreshData = () => {
+    // Firestore listeners keep state live automatically
+  };
 
-  const addMvpAward = (award: RoundMvpAward) => StorageService.addMvpAward(award);
-  const updateMvpAward = (award: RoundMvpAward) => StorageService.updateMvpAward(award);
-  const deleteMvpAward = (awardId: string) => StorageService.deleteMvpAward(awardId);
+  const updateTeam = async (team: Team) => {
+    await FirestoreLeagueService.saveTeam(team);
+  };
 
-  const setStandingsMode = (mode: 'auto' | 'manual') => StorageService.setStandingsMode(mode);
-  const moveTeamInStandings = (teamId: string, direction: 'up' | 'down') =>
-    StorageService.moveTeamInStandings(teamId, direction);
-  const updateTeamStandingsOverride = (teamId: string, override: StandingsOverride) =>
-    StorageService.updateTeamStandingsOverride(teamId, override);
-  const resetStandingsOverrides = () => StorageService.resetStandingsOverrides();
+  const toggleTeamWithdrawn = async (teamId: string) => {
+    const team = teams.find((t) => t.id === teamId);
+    if (!team) return;
+    await FirestoreLeagueService.saveTeam({
+      ...team,
+      isWithdrawn: !team.isWithdrawn,
+    });
+  };
 
-  const populateDemoResults = () => StorageService.populateDemoResults();
-  const clearAllResults = () => StorageService.clearAllResults();
-  const resetDatabase = () => StorageService.resetToInitial();
+  // Player roster disabled per user request
+  const addPlayer = (_player: Player) => {};
+  const updatePlayer = (_player: Player) => {};
+  const deletePlayer = (_playerId: string) => {};
+
+  const addMatch = async (match: Match) => {
+    await FirestoreLeagueService.saveMatch(match);
+  };
+  const updateMatch = async (match: Match) => {
+    await FirestoreLeagueService.saveMatch(match);
+  };
+  const deleteMatch = async (matchId: string) => {
+    await FirestoreLeagueService.deleteMatch(matchId);
+  };
+
+  const addNews = async (item: NewsItem) => {
+    await FirestoreLeagueService.saveNews(item);
+  };
+  const updateNews = async (item: NewsItem) => {
+    await FirestoreLeagueService.saveNews(item);
+  };
+  const deleteNews = async (newsId: string) => {
+    await FirestoreLeagueService.deleteNews(newsId);
+  };
+
+  const updateFinalFour = async (config: FinalFourConfig) => {
+    await FirestoreLeagueService.saveFinalFour(config);
+  };
+
+  const addMvpAward = async (award: RoundMvpAward) => {
+    await FirestoreLeagueService.saveMvpAward(award);
+  };
+  const updateMvpAward = async (award: RoundMvpAward) => {
+    await FirestoreLeagueService.saveMvpAward(award);
+  };
+  const deleteMvpAward = async (awardId: string) => {
+    await FirestoreLeagueService.deleteMvpAward(awardId);
+  };
+
+  const setStandingsMode = async (mode: 'auto' | 'manual') => {
+    const nextSettings: LeagueSettings = { ...settings, standingsMode: mode };
+    if (
+      mode === 'manual' &&
+      (!nextSettings.manualOrder || nextSettings.manualOrder.length !== teams.length)
+    ) {
+      nextSettings.manualOrder = standings.map((s) => s.teamId);
+    }
+    await FirestoreLeagueService.saveSettings(nextSettings);
+  };
+
+  const moveTeamInStandings = async (teamId: string, direction: 'up' | 'down') => {
+    let order = [...(settings.manualOrder || [])];
+    if (order.length !== teams.length) {
+      order = standings.map((s) => s.teamId);
+    }
+    const idx = order.indexOf(teamId);
+    if (idx === -1) return;
+
+    if (direction === 'up' && idx > 0) {
+      [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]];
+    } else if (direction === 'down' && idx < order.length - 1) {
+      [order[idx + 1], order[idx]] = [order[idx], order[idx + 1]];
+    }
+
+    await FirestoreLeagueService.saveSettings({
+      ...settings,
+      standingsMode: 'manual',
+      manualOrder: order,
+    });
+  };
+
+  const updateTeamStandingsOverride = async (teamId: string, override: StandingsOverride) => {
+    const nextOverrides = {
+      ...(settings.standingsOverrides || {}),
+      [teamId]: {
+        ...(settings.standingsOverrides?.[teamId] || {}),
+        ...override,
+      },
+    };
+    await FirestoreLeagueService.saveSettings({
+      ...settings,
+      standingsMode: 'manual',
+      standingsOverrides: nextOverrides,
+    });
+  };
+
+  const resetStandingsOverrides = async () => {
+    await FirestoreLeagueService.saveSettings({
+      ...settings,
+      standingsMode: 'auto',
+      standingsOverrides: {},
+      manualOrder: [],
+    });
+  };
+
+  const populateDemoResults = async () => {
+    await FirestoreLeagueService.populateDemoResults(matches);
+  };
+
+  const clearAllResults = async () => {
+    await FirestoreLeagueService.clearAllResults(matches);
+  };
+
+  const resetDatabase = async () => {
+    await FirestoreLeagueService.resetToInitial();
+  };
+
+  const exportDatabaseJson = (): string => {
+    return JSON.stringify(db, null, 2);
+  };
+
+  const importDatabaseJson = async (
+    jsonString: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    return FirestoreLeagueService.importDatabaseJson(jsonString);
+  };
 
   return (
     <LeagueContext.Provider
       value={{
         db,
         standings,
-        teams: db.teams,
-        matches: db.matches,
-        players: db.players,
-        news: db.news,
-        finalFour: db.finalFour,
-        mvpAwards: db.mvpAwards || [],
+        teams,
+        matches,
+        players: [],
+        news,
+        finalFour,
+        mvpAwards,
         mvpLeaderboard,
         isAdmin,
+        adminEmail,
+        authReady,
         activeTab,
         selectedTeamId,
         selectedNewsId,
         selectedMatchId,
-        standingsMode: db.settings?.standingsMode || 'auto',
-        donationCard: db.settings?.donationCard || '4400005541086127',
+        standingsMode: settings?.standingsMode || 'auto',
+        donationCard: settings?.donationCard || '4400005541086127',
         setActiveTab,
         setSelectedTeamId,
         setSelectedNewsId,
         setSelectedMatchId,
-        loginAdmin,
+        loginWithGoogle,
         logoutAdmin,
         refreshData,
         updateTeam,
+        toggleTeamWithdrawn,
         addPlayer,
         updatePlayer,
         deletePlayer,
@@ -188,6 +370,8 @@ export const LeagueProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         populateDemoResults,
         clearAllResults,
         resetDatabase,
+        exportDatabaseJson,
+        importDatabaseJson,
       }}
     >
       {children}

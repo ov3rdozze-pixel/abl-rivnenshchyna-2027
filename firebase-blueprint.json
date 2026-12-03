@@ -1,0 +1,448 @@
+{
+  "entities": {
+    "Team": {
+      "title": "Team",
+      "description": "Basketball club competing in ABL Rivne season 2026-2027",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "shortName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "logoUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260000
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "history": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "coach": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "homeArena": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "foundedYear": {
+          "type": "integer"
+        },
+        "primaryColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "secondaryColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "isWithdrawn": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "shortName",
+        "logoUrl",
+        "city",
+        "description",
+        "history",
+        "coach",
+        "homeArena",
+        "primaryColor",
+        "secondaryColor"
+      ]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "League game schedule entry or completed result",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "homeTeamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "awayTeamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "homeBadge": {
+          "type": "string",
+          "enum": ["Вдома", "На виїзді", "Нейтрал.", ""],
+          "maxLength": 24
+        },
+        "awayBadge": {
+          "type": "string",
+          "enum": ["Вдома", "На виїзді", "Нейтрал.", ""],
+          "maxLength": 24
+        },
+        "homeScore": {
+          "type": "integer"
+        },
+        "awayScore": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "time": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "venue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "completed", "live"],
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "id",
+        "round",
+        "homeTeamId",
+        "awayTeamId",
+        "date",
+        "time",
+        "venue",
+        "status"
+      ]
+    },
+    "NewsItem": {
+      "title": "NewsItem",
+      "description": "League news article with optional cover photo and gallery",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "excerpt": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250000
+        },
+        "galleryImages": {
+          "type": "array"
+        },
+        "publishedAt": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "featured": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "slug",
+        "excerpt",
+        "content",
+        "imageUrl",
+        "publishedAt",
+        "author",
+        "category"
+      ]
+    },
+    "RoundMvpAward": {
+      "title": "RoundMvpAward",
+      "description": "MVP award granted for a tournament round",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matchInfo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "points": {
+          "type": "integer"
+        },
+        "rebounds": {
+          "type": "integer"
+        },
+        "assists": {
+          "type": "integer"
+        },
+        "steals": {
+          "type": "integer"
+        },
+        "blocks": {
+          "type": "integer"
+        },
+        "efficiency": {
+          "type": "integer"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20
+        }
+      },
+      "required": [
+        "id",
+        "round",
+        "playerName",
+        "teamId",
+        "points",
+        "rebounds",
+        "assists"
+      ]
+    },
+    "LeagueSettingsDoc": {
+      "title": "LeagueSettingsDoc",
+      "description": "League standings mode, manual ordering, overrides, and scoring rules",
+      "type": "object",
+      "properties": {
+        "seasonName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "winPoints": {
+          "type": "integer"
+        },
+        "lossPoints": {
+          "type": "integer"
+        },
+        "forfeitPoints": {
+          "type": "integer"
+        },
+        "standingsMode": {
+          "type": "string",
+          "enum": ["auto", "manual"],
+          "maxLength": 16
+        },
+        "manualOrder": {
+          "type": "array"
+        },
+        "standingsOverrides": {
+          "type": "object"
+        },
+        "donationCard": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "seasonName",
+        "winPoints",
+        "lossPoints",
+        "forfeitPoints",
+        "standingsMode"
+      ]
+    },
+    "FinalFourDoc": {
+      "title": "FinalFourDoc",
+      "description": "Final Four playoff bracket configuration and results",
+      "type": "object",
+      "properties": {
+        "isActive": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "season": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "qualifiedTeamIds": {
+          "type": "array"
+        },
+        "semiFinal1": {
+          "type": "object"
+        },
+        "semiFinal2": {
+          "type": "object"
+        },
+        "thirdPlaceMatch": {
+          "type": "object"
+        },
+        "finalMatch": {
+          "type": "object"
+        },
+        "championTeamId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mvpPlayerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "isActive",
+        "title",
+        "season",
+        "qualifiedTeamIds",
+        "semiFinal1",
+        "semiFinal2",
+        "thirdPlaceMatch",
+        "finalMatch"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized league administrator record",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "uid",
+        "role",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Public team profiles and withdrawn status"
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Public regular season schedule and match results"
+    },
+    "/news/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsItem" },
+      "description": "Public news articles with compressed cover and gallery images"
+    },
+    "/mvpAwards/{awardId}": {
+      "schema": { "$ref": "#/entities/RoundMvpAward" },
+      "description": "Public round MVP awards"
+    },
+    "/leagueConfig/settings": {
+      "schema": { "$ref": "#/entities/LeagueSettingsDoc" },
+      "description": "League settings, standings mode, manual ordering, and overrides"
+    },
+    "/leagueConfig/finalFour": {
+      "schema": { "$ref": "#/entities/FinalFourDoc" },
+      "description": "Final Four playoff configuration"
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized admin UID registry (restricted access)"
+    }
+  }
+}

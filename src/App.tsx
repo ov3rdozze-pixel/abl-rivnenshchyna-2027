@@ -13,6 +13,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { FirebaseGuideModal } from './components/FirebaseGuideModal';
 import { Footer } from './components/Footer';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const AppContent: React.FC = () => {
   const { activeTab, setActiveTab, isAdmin } = useLeague();
@@ -31,6 +32,37 @@ const AppContent: React.FC = () => {
     setLoginModalOpen(false);
     setActiveTab('admin');
   };
+
+  // Secret shortcut (Ctrl+Shift+A or Alt+A) & #admin hash / ?admin parameter detection
+  React.useEffect(() => {
+    const checkAdminParam = () => {
+      if (
+        window.location.hash.toLowerCase() === '#admin' ||
+        window.location.search.toLowerCase().includes('admin')
+      ) {
+        handleOpenAdminLogin();
+      }
+    };
+    checkAdminParam();
+    window.addEventListener('hashchange', checkAdminParam);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Support Ctrl+Shift+A or Alt+A in both Latin and Cyrillic keyboard layouts
+      if (
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a' || e.key === 'ф' || e.key === 'Ф' || e.code === 'KeyA')) ||
+        (e.altKey && (e.key === 'A' || e.key === 'a' || e.key === 'ф' || e.key === 'Ф' || e.code === 'KeyA'))
+      ) {
+        e.preventDefault();
+        handleOpenAdminLogin();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('hashchange', checkAdminParam);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAdmin]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0b0e14] text-slate-100 font-sans selection:bg-orange-500 selection:text-white">
@@ -130,8 +162,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <LeagueProvider>
-      <AppContent />
-    </LeagueProvider>
+    <ErrorBoundary>
+      <LeagueProvider>
+        <AppContent />
+      </LeagueProvider>
+    </ErrorBoundary>
   );
 }

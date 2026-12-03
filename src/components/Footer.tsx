@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLeague } from '../context/LeagueContext';
-import { Trophy, Shield, MapPin, Mail, Settings, ExternalLink } from 'lucide-react';
+import { Trophy, Shield, MapPin, Mail, Settings, ExternalLink, Lock } from 'lucide-react';
 import { TelegramIcon, YouTubeIcon, TELEGRAM_URL, YOUTUBE_URL } from './SocialBadges';
 
 interface FooterProps {
@@ -35,13 +35,13 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFirebaseGuide, onOpenAdmin
                   АБЛ РІВНЕНЩИНИ
                 </span>
                 <span className="text-[10px] font-bold text-orange-400 uppercase tracking-widest block -mt-1">
-                  СЕЗОН 2026–2027
+                  ІНФОРМАЦІЙНИЙ ПОРТАЛ • 2026–2027
                 </span>
               </div>
             </div>
             <p className="text-slate-400 text-xs leading-relaxed">
-              Офіційний вебпортал Аматорської баскетбольної ліги Рівненської області. 
-              Об'єднуємо найкращі баскетбольні сили регіону.
+              Незалежний інформаційний портал про Аматорську баскетбольну лігу Рівненської області. 
+              Результати, статистика та новини баскетболу регіону.
             </p>
 
             {/* Official Contact Info */}
@@ -62,7 +62,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFirebaseGuide, onOpenAdmin
           {/* Col 2: Official Social Channels */}
           <div className="space-y-3">
             <h4 className="font-athletic text-sm font-bold uppercase text-white tracking-wider">
-              ОФІЦІЙНІ МЕДІА-РЕСУРСИ
+              МЕДІА-РЕСУРСИ АБЛ
             </h4>
             <div className="space-y-2.5">
               <a
@@ -180,35 +180,30 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFirebaseGuide, onOpenAdmin
                   Фінал чотирьох (Final Four)
                 </button>
               </li>
-              <li className="pt-2 border-t border-slate-800/80">
-                <button
-                  onClick={onOpenFirebaseGuide}
-                  className="text-orange-400 hover:text-orange-300 font-semibold flex items-center gap-1.5 py-1 text-left"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                  <span>Інструкція з хостингу та Firebase</span>
-                </button>
-              </li>
-              <li>
-                {isAdmin ? (
-                  <button
-                    onClick={() => {
-                      setActiveTab('admin');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="text-emerald-400 hover:text-emerald-300 font-semibold py-1 text-left"
-                  >
-                    Перейти до Адмін-панелі
-                  </button>
-                ) : (
-                  <button
-                    onClick={onOpenAdminLogin}
-                    className="text-slate-400 hover:text-white py-1 text-left"
-                  >
-                    Вхід для адміністратора
-                  </button>
-                )}
-              </li>
+              {isAdmin && (
+                <>
+                  <li className="pt-2 border-t border-slate-800/80">
+                    <button
+                      onClick={onOpenFirebaseGuide}
+                      className="text-orange-400 hover:text-orange-300 font-semibold flex items-center gap-1.5 py-1 text-left"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                      <span>Інструкція з хостингу та Firebase</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => {
+                        setActiveTab('admin');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="text-emerald-400 hover:text-emerald-300 font-semibold py-1 text-left"
+                    >
+                      Перейти до Адмін-панелі
+                    </button>
+                  </li>
+                </>
+              )}
             </ul>
           </div>
 
@@ -244,8 +239,18 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFirebaseGuide, onOpenAdmin
 
         {/* Bottom Bar */}
         <div className="pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500">
-          <div>
-            © {new Date().getFullYear()} АБЛ РІВНЕНЩИНИ. Усі права захищено. Офіційний сезон 2026–2027.
+          <div className="flex items-center gap-2">
+            <span>© {new Date().getFullYear()} АБЛ Рівненщини: Інформаційний портал • Сезон 2026–2027.</span>
+            {!isAdmin && (
+              <button
+                onClick={onOpenAdminLogin}
+                className="opacity-10 hover:opacity-80 transition-opacity text-slate-500 hover:text-orange-400 p-0.5 rounded cursor-default hover:cursor-pointer"
+                title="АБЛ"
+                aria-label="Керування"
+              >
+                <Lock className="w-3 h-3" />
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 sm:gap-4">
             <a
@@ -257,7 +262,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFirebaseGuide, onOpenAdmin
             <span className="hidden sm:inline">•</span>
             <span>м. Рівне, Україна</span>
             <span className="hidden sm:inline">•</span>
-            <span>Федерація баскетболу Рівненщини</span>
+            <span>Баскетбольна спільнота краю</span>
           </div>
         </div>
 

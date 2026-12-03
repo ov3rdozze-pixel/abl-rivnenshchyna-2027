@@ -61,8 +61,8 @@ export const FinalFourSection: React.FC = () => {
 
               <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
                 <div className="text-xs font-bold text-orange-400 uppercase">3. Активація сітки</div>
-                <div className="text-sm font-semibold text-white">Офіційне рішення оргкомітету</div>
-                <div className="text-xs text-slate-400">Турнірна сітка відкриється для глядачів після завершення 1-го етапу.</div>
+                <div className="text-sm font-semibold text-white">За рішенням організаторів турніру</div>
+                <div className="text-xs text-slate-400">Турнірна сітка відкриється для перегляду після завершення 1-го етапу.</div>
               </div>
             </div>
 
@@ -80,7 +80,7 @@ export const FinalFourSection: React.FC = () => {
               </div>
             ) : (
               <div className="pt-4 text-xs text-slate-500">
-                Очікуйте офіційного оголошення розкладу та дат проведення від оргкомітету АБЛ.
+                Інформація про розклад та дати проведення буде опублікована після завершення регулярного сезону.
               </div>
             )}
 
@@ -119,7 +119,7 @@ export const FinalFourSection: React.FC = () => {
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-slate-400">
-            Офіційна турнірна сітка плей-оф сезону {finalFour.season}
+            Турнірна сітка плей-оф сезону {finalFour.season}
           </p>
         </div>
 

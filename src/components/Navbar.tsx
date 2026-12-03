@@ -11,6 +11,14 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ onOpenAdminLogin, onOpenFirebaseGuide }) => {
   const { activeTab, setActiveTab, setSelectedTeamId, setSelectedNewsId, setSelectedMatchId, finalFour, isAdmin, logoutAdmin } = useLeague();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const logoClicksRef = React.useRef(0);
+  const clickTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (clickTimeoutRef.current) clearTimeout(clickTimeoutRef.current);
+    };
+  }, []);
 
   const handleNavClick = (tabId: string) => {
     setSelectedTeamId(null);
@@ -18,6 +26,22 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAdminLogin, onOpenFirebase
     setSelectedMatchId(null);
     setActiveTab(tabId);
     setMobileMenuOpen(false);
+  };
+
+  const handleLogoClick = () => {
+    handleNavClick('home');
+    const next = logoClicksRef.current + 1;
+    if (next >= 3) {
+      logoClicksRef.current = 0;
+      if (clickTimeoutRef.current) clearTimeout(clickTimeoutRef.current);
+      onOpenAdminLogin();
+      return;
+    }
+    logoClicksRef.current = next;
+    if (clickTimeoutRef.current) clearTimeout(clickTimeoutRef.current);
+    clickTimeoutRef.current = setTimeout(() => {
+      logoClicksRef.current = 0;
+    }, 1200);
   };
 
   const navItems = [
@@ -43,16 +67,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAdminLogin, onOpenFirebase
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20 gap-2 sm:gap-4 lg:gap-8">
           
-          {/* Zone 1: Brand Wordmark & League Emblem */}
+          {/* Zone 1: Brand Wordmark & League Emblem (Secret 3-click trigger opens admin) */}
           <div
-            onClick={() => handleNavClick('home')}
-            className="flex items-center gap-2 sm:gap-3 cursor-pointer group shrink-0 min-h-[44px]"
+            onClick={handleLogoClick}
+            title="АБЛ Рівненщини: Інформаційний портал"
+            className="flex items-center gap-2 sm:gap-3 cursor-pointer group shrink-0 min-h-[44px] select-none"
           >
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-slate-900 border border-slate-700/60 p-1 flex items-center justify-center transition-transform group-hover:scale-105 shadow-inner">
               <img
                 src="/logos/abl_league.png"
-                alt="АБЛ Рівненщини"
-                className="w-full h-full object-contain"
+                alt="АБЛ Рівненщини: Інформаційний портал"
+                className="w-full h-full object-contain pointer-events-none"
                 referrerPolicy="no-referrer"
               />
             </div>
@@ -61,7 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAdminLogin, onOpenFirebase
                 АБЛ РІВНЕНЩИНИ
               </span>
               <span className="text-[10px] sm:text-[11px] font-semibold text-orange-400/90 tracking-widest uppercase -mt-1 hidden xs:block">
-                СЕЗОН 2026–2027
+                ІНФОРМАЦІЙНИЙ ПОРТАЛ • 2026–2027
               </span>
             </div>
           </div>
@@ -125,17 +150,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAdminLogin, onOpenFirebase
               <span className="hidden md:inline">YOUTUBE</span>
             </a>
 
-            <button
-              onClick={onOpenFirebaseGuide}
-              title="Безкоштовний хостинг та налаштування бази даних"
-              className="hidden lg:flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-slate-900/80 hover:bg-slate-800 border border-slate-700/60 rounded-lg transition-colors whitespace-nowrap min-h-[40px]"
-            >
-              <Settings className="w-3.5 h-3.5 text-orange-400" />
-              <span>ХОСТИНГ & БАЗА</span>
-            </button>
-
-            {isAdmin ? (
+            {isAdmin && (
               <div className="flex items-center gap-1.5">
+                <button
+                  onClick={onOpenFirebaseGuide}
+                  title="Інструкція з хостингу та бази даних"
+                  className="hidden lg:flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-slate-900/80 hover:bg-slate-800 border border-slate-700/60 rounded-lg transition-colors whitespace-nowrap min-h-[40px]"
+                >
+                  <Settings className="w-3.5 h-3.5 text-orange-400" />
+                  <span>ХОСТИНГ & БАЗА</span>
+                </button>
                 <button
                   onClick={() => handleNavClick('admin')}
                   className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs font-bold rounded-lg transition-all border whitespace-nowrap min-h-[44px] ${
@@ -156,15 +180,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAdminLogin, onOpenFirebase
                   <LogOut className="w-4 h-4" />
                 </button>
               </div>
-            ) : (
-              <button
-                onClick={onOpenAdminLogin}
-                className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs font-bold text-slate-200 bg-slate-800/80 hover:bg-slate-700 hover:text-white border border-slate-700/70 rounded-lg transition-all whitespace-nowrap min-h-[44px]"
-              >
-                <LogIn className="w-3.5 h-3.5 text-orange-400" />
-                <span className="hidden xs:inline">ВХІД АДМІНА</span>
-                <span className="xs:hidden">ВХІД</span>
-              </button>
             )}
 
             {/* Mobile menu toggle */}
@@ -240,27 +255,29 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAdminLogin, onOpenFirebase
           </div>
 
           <div className="pt-3 border-t border-slate-800 flex flex-col gap-2">
-            <button
-              onClick={() => {
-                onOpenFirebaseGuide();
-                setMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-300 bg-slate-900 border border-slate-800 rounded-lg hover:bg-slate-800 transition-colors min-h-[44px]"
-            >
-              <Settings className="w-4 h-4 text-orange-400" />
-              <span>ІНСТРУКЦІЯ З ХОСТИНГУ ТА БАЗИ ДАНИХ</span>
-            </button>
             {isAdmin && (
-              <button
-                onClick={() => {
-                  handleNavClick('admin');
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-white bg-orange-600 rounded-lg hover:bg-orange-500 transition-colors min-h-[44px]"
-              >
-                <Settings className="w-4 h-4" />
-                <span>ПЕРЕЙТИ В АДМІН-ПАНЕЛЬ</span>
-              </button>
+              <>
+                <button
+                  onClick={() => {
+                    onOpenFirebaseGuide();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-300 bg-slate-900 border border-slate-800 rounded-lg hover:bg-slate-800 transition-colors min-h-[44px]"
+                >
+                  <Settings className="w-4 h-4 text-orange-400" />
+                  <span>ІНСТРУКЦІЯ З ХОСТИНГУ ТА БАЗИ ДАНИХ</span>
+                </button>
+                <button
+                  onClick={() => {
+                    handleNavClick('admin');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-white bg-orange-600 rounded-lg hover:bg-orange-500 transition-colors min-h-[44px]"
+                >
+                  <Settings className="w-4 h-4" />
+                  <span>ПЕРЕЙТИ В АДМІН-ПАНЕЛЬ</span>
+                </button>
+              </>
             )}
 
             <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs px-1">

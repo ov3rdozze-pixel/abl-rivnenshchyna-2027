@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLeague } from '../context/LeagueContext';
 import { Team, Player, Match } from '../types';
 import { Trophy, ArrowLeft, MapPin, User, Shield, Calendar, Award, Phone, Mail, ChevronRight, Activity, Plus } from 'lucide-react';
+import { VenueStatusBadge } from './VenueStatusBadge';
 
 interface TeamDetailPageProps {
   teamId: string;
@@ -72,12 +73,23 @@ export const TeamDetailPage: React.FC<TeamDetailPageProps> = ({ teamId, onBack }
 
           {/* Team Info */}
           <div className="flex-1 text-center md:text-left space-y-3">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-slate-800 text-orange-400 text-xs font-bold uppercase tracking-wider">
-              <Shield className="w-3.5 h-3.5" />
-              <span>Учасник АБЛ Рівненщини • Сезон 2026–2027</span>
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-slate-800 text-orange-400 text-xs font-bold uppercase tracking-wider">
+                <Shield className="w-3.5 h-3.5" />
+                <span>Учасник АБЛ Рівненщини • Сезон 2026–2027</span>
+              </div>
+              {team.isWithdrawn && (
+                <span className="px-2.5 py-1 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-extrabold uppercase tracking-wider">
+                  Знята
+                </span>
+              )}
             </div>
 
-            <h1 className="font-athletic text-3xl sm:text-5xl font-extrabold text-white tracking-wide uppercase">
+            <h1 className={`font-athletic text-3xl sm:text-5xl font-extrabold tracking-wide uppercase ${
+              team.isWithdrawn
+                ? 'text-slate-300 line-through decoration-rose-400/90 decoration-2 opacity-75'
+                : 'text-white'
+            }`}>
               {team.name}
             </h1>
 
@@ -193,7 +205,7 @@ export const TeamDetailPage: React.FC<TeamDetailPageProps> = ({ teamId, onBack }
                 ІНФОРМАЦІЯ НЕЗАБАРОМ З’ЯВИТЬСЯ
               </p>
               <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Офіційний заявковий лист та склад гравців команди на сезон 2026–2027 наразі формується оргкомітетом АБЛ.
+                Заявковий лист та склад гравців команди на сезон 2026–2027 буде оновлено на порталі згодом.
               </p>
             </div>
           ) : (
@@ -273,6 +285,8 @@ export const TeamDetailPage: React.FC<TeamDetailPageProps> = ({ teamId, onBack }
                 {upcomingMatches.map((m) => {
                   const home = teams.find((t) => t.id === m.homeTeamId);
                   const away = teams.find((t) => t.id === m.awayTeamId);
+                  const homeBadge = m.homeBadge !== undefined ? m.homeBadge : 'Вдома';
+                  const awayBadge = m.awayBadge !== undefined ? m.awayBadge : 'На виїзді';
                   return (
                     <div
                       key={m.id}
@@ -284,7 +298,10 @@ export const TeamDetailPage: React.FC<TeamDetailPageProps> = ({ teamId, onBack }
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <img src={home?.logoUrl} alt="" className="w-7 h-7 object-contain shrink-0" />
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            <img src={home?.logoUrl} alt="" className="w-7 h-7 object-contain" />
+                            <VenueStatusBadge badge={homeBadge} compact />
+                          </div>
                           <span className={`text-xs font-extrabold truncate ${home?.id === team.id ? 'text-orange-400' : 'text-white'}`}>
                             {home?.name}
                           </span>
@@ -294,7 +311,10 @@ export const TeamDetailPage: React.FC<TeamDetailPageProps> = ({ teamId, onBack }
                           <span className={`text-xs font-extrabold truncate text-right ${away?.id === team.id ? 'text-orange-400' : 'text-white'}`}>
                             {away?.name}
                           </span>
-                          <img src={away?.logoUrl} alt="" className="w-7 h-7 object-contain shrink-0" />
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            <img src={away?.logoUrl} alt="" className="w-7 h-7 object-contain" />
+                            <VenueStatusBadge badge={awayBadge} compact />
+                          </div>
                         </div>
                       </div>
                       <div className="mt-3 text-[11px] text-slate-400 flex items-center gap-1.5">
@@ -322,6 +342,8 @@ export const TeamDetailPage: React.FC<TeamDetailPageProps> = ({ teamId, onBack }
                 {completedMatches.map((m) => {
                   const home = teams.find((t) => t.id === m.homeTeamId);
                   const away = teams.find((t) => t.id === m.awayTeamId);
+                  const homeBadge = m.homeBadge !== undefined ? m.homeBadge : 'Вдома';
+                  const awayBadge = m.awayBadge !== undefined ? m.awayBadge : 'На виїзді';
                   const isHome = m.homeTeamId === team.id;
                   const teamScore = isHome ? m.homeScore! : m.awayScore!;
                   const oppScore = isHome ? m.awayScore! : m.homeScore!;
@@ -338,12 +360,24 @@ export const TeamDetailPage: React.FC<TeamDetailPageProps> = ({ teamId, onBack }
                           {isWin ? 'ПЕРЕМОГА' : 'ПОРАЗКА'}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-white truncate max-w-[40%]">{home?.shortName}</span>
-                        <span className="font-athletic text-xl font-extrabold text-orange-400 px-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            <img src={home?.logoUrl} alt="" className="w-7 h-7 object-contain" />
+                            <VenueStatusBadge badge={homeBadge} compact />
+                          </div>
+                          <span className="text-xs font-bold text-white truncate">{home?.shortName}</span>
+                        </div>
+                        <span className="font-athletic text-xl font-extrabold text-orange-400 px-2 shrink-0">
                           {m.homeScore} : {m.awayScore}
                         </span>
-                        <span className="text-xs font-bold text-white truncate max-w-[40%] text-right">{away?.shortName}</span>
+                        <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
+                          <span className="text-xs font-bold text-white truncate text-right">{away?.shortName}</span>
+                          <div className="flex flex-col items-center gap-0.5 shrink-0">
+                            <img src={away?.logoUrl} alt="" className="w-7 h-7 object-contain" />
+                            <VenueStatusBadge badge={awayBadge} compact />
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
